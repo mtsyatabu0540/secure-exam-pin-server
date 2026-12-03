@@ -1,0 +1,24 @@
+# Dependensi & build
+node_modules/
+dist/
+.wrangler/
+coverage/
+
+# Rahasia & konfigurasi lokal (JANGAN PERNAH di-commit)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+secrets/
+
+# Log & sistem
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
