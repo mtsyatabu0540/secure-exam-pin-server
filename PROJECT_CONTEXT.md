@@ -1,0 +1,66 @@
+# PROJECT_CONTEXT — Secure Exam PIN Server
+
+## 1. Identitas
+Nama: Secure Exam PIN Server. Repo: mtsyatabu0540/secure-exam-pin-server (Private).
+Terpisah dari repo aplikasi Secure Exam Browser; tidak boleh digabung.
+
+## 2. Tujuan
+Menyediakan satu PIN keluar 6 digit untuk semua HP siswa. Berganti otomatis tiap
+00.00 WIB, dapat diganti darurat oleh admin. Aplikasi mengambil saat online dan
+memakainya saat offline sampai kedaluwarsa.
+
+## 3. Arsitektur
+HP siswa --HTTPS--> Cloudflare Worker --> D1 + Secrets
+Admin (browser) --HTTPS--> Worker (/admin statis + /api/v1/admin/*)
+Cron Trigger -> scheduled() -> membuat PIN harian (idempoten)
+
+## 4. Teknologi
+TypeScript, Cloudflare Workers, D1, Secrets, Cron Triggers, Wrangler,
+Vitest (@cloudflare/vitest-pool-workers).
+
+## 5. Struktur folder
+src/{routes,services,middleware,lib}, public/admin, migrations, test, docs
+
+## 6. Keputusan desain (disetujui di Tahap 1)
+- K1: PIN random (crypto.getRandomValues, rejection sampling, tolak pola mudah).
+  D1 menyimpan PIN terenkripsi AES-256-GCM (kunci PIN_ENC_KEY) untuk tampilan admin
+  + hash PBKDF2. Ke aplikasi dikirim verifier (salt, iterasi, hash, masa berlaku),
+  bukan PIN polos.
+- K2: Perlindungan endpoint siswa berlapis: API key aplikasi, device ID acak per
+  instalasi, rate limit per perangkat dan IP; Play Integrity opsional kemudian.
+  Risiko sisa: siapa pun yang meniru aplikasi dapat mengambil PIN (dicatat di SECURITY.md).
+- K3: Admin login dengan ADMIN_TOKEN (diketik, tidak ada di frontend) -> cookie sesi
+  HttpOnly/Secure/SameSite=Strict. Pergantian darurat: input ulang token + nonce
+  sekali pakai. Cloudflare Access dipertimbangkan di Tahap 7.
+- K4: period_key unik + insert idempoten; indeks unik parsial status=active;
+  pergantian lewat db.batch() atomik; API tidak melayani PIN yang expires_at-nya lewat;
+  cron retry (17:00, 17:05, 17:15 UTC).
+- K5: Rate Limiting binding Workers; lockout brute force admin lewat tabel D1.
+
+## 7. Database (rencana)
+pin_settings, pin_rotation_logs, admin_nonces, auth_attempts.
+
+## 8. Aturan keamanan
+Tanpa rahasia di repo; PIN tidak pernah di log; prepared statements; HTTPS; CORS ketat;
+error generik tanpa stack trace.
+
+## 9. Keterbatasan
+Perangkat offline dengan PIN lama tidak dapat dicabut dari server; hanya masa berlaku
+dan sinkronisasi saat online berikutnya yang membatasi.
+
+## 10. Progres
+- [x] Tahap 1 — Analisis dan arsitektur (disetujui)
+- [x] Tahap 2 — Repo dan struktur folder (file dasar dibuat)
+- [ ] Tahap 3 — Worker dan API dasar
+- [ ] Tahap 4 — Database D1
+- [ ] Tahap 5 — PIN otomatis + Cron
+- [ ] Tahap 6 — API PIN untuk siswa
+- [ ] Tahap 7 — Keamanan dan Secrets
+- [ ] Tahap 8 — Dashboard admin
+- [ ] Tahap 9 — Pergantian darurat
+- [ ] Tahap 10 — Dokumentasi integrasi
+- [ ] Tahap 11 — Pengujian menyeluruh
+- [ ] Tahap 12 — Deployment dan verifikasi
+
+## 11. Tahap berikutnya
+Tahap 3: package.json, tsconfig, wrangler.toml, Worker dasar + health check.
