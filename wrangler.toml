@@ -1,0 +1,10 @@
+# Konfigurasi Cloudflare Worker — TIDAK boleh berisi rahasia.
+# Rahasia produksi: `wrangler secret put <NAMA>` (lihat .env.example).
+name = "secure-exam-pin-server"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+
+# Ditambahkan pada tahap berikutnya:
+# - [[d1_databases]]  -> Tahap 4
+# - [triggers] crons  -> Tahap 5
+# - [assets]          -> Tahap 8

@@ -19,7 +19,9 @@ TypeScript, Cloudflare Workers, D1, Secrets, Cron Triggers, Wrangler,
 Vitest (@cloudflare/vitest-pool-workers).
 
 ## 5. Struktur folder
-src/{routes,services,middleware,lib}, public/admin, migrations, test, docs
+src/index.ts (entry), src/router.ts, src/types.ts, src/routes/health.ts,
+src/lib/{response,time}.ts, src/{services,middleware} (menyusul),
+public/admin, migrations, test, docs
 
 ## 6. Keputusan desain (disetujui di Tahap 1)
 - K1: PIN random (crypto.getRandomValues, rejection sampling, tolak pola mudah).
@@ -37,6 +39,10 @@ src/{routes,services,middleware,lib}, public/admin, migrations, test, docs
   cron retry (17:00, 17:05, 17:15 UTC).
 - K5: Rate Limiting binding Workers; lockout brute force admin lewat tabel D1.
 
+## 6b. Daftar API (saat ini)
+- GET /api/v1/health — publik, tanpa data PIN. Mengembalikan status, server_time (WIB), server_time_utc, timezone.
+- Endpoint lain: 404 generik. Format error: {success:false, error:{code,message}}.
+
 ## 7. Database (rencana)
 pin_settings, pin_rotation_logs, admin_nonces, auth_attempts.
 
@@ -51,7 +57,7 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 ## 10. Progres
 - [x] Tahap 1 — Analisis dan arsitektur (disetujui)
 - [x] Tahap 2 — Repo dan struktur folder (file dasar dibuat)
-- [ ] Tahap 3 — Worker dan API dasar
+- [x] Tahap 3 — Worker dan API dasar (health check, router, format respons, util waktu WIB)
 - [ ] Tahap 4 — Database D1
 - [ ] Tahap 5 — PIN otomatis + Cron
 - [ ] Tahap 6 — API PIN untuk siswa
@@ -63,4 +69,4 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [ ] Tahap 12 — Deployment dan verifikasi
 
 ## 11. Tahap berikutnya
-Tahap 3: package.json, tsconfig, wrangler.toml, Worker dasar + health check.
+Tahap 4: migrasi D1 (pin_settings, pin_rotation_logs, admin_nonces, auth_attempts), binding D1 di wrangler.toml.

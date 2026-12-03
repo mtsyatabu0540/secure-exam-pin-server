@@ -12,8 +12,17 @@ darurat oleh administrator.
 > Repository ini TERPISAH dari repository aplikasi Secure Exam Browser.
 > Tidak ada PIN, token, atau kunci di repository ini.
 
+## Prasyarat
+- Node.js LTS (v20 atau lebih baru) dan npm
+
+## Menjalankan lokal
+```
+npm install
+npm run typecheck
+npm run dev
+```
+Lalu buka http://localhost:8787/api/v1/health
+
 ## Status
 Lihat `PROJECT_CONTEXT.md` untuk progres tahap dan keputusan desain.
-
-## Dokumentasi
-Dokumen lengkap ada di folder `docs/` (diisi bertahap sesuai tahap pengerjaan).
+Dokumen lengkap ada di folder `docs/` (diisi bertahap).
