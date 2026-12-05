@@ -9,7 +9,7 @@ compatibility_date = "2025-09-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "secure-exam-pin-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "a2884104-d3d8-440b-9b62-dfe059fa1e81"
 migrations_dir = "migrations"
 
 # Ditambahkan pada tahap berikutnya:
