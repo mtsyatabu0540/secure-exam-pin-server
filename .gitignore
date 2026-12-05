@@ -15,6 +15,11 @@ coverage/
 *.p12
 secrets/
 
+# File uji lokal (berisi token/cookie)
+cookies.txt
+login.json
+wrong.json
+
 # Log & sistem
 *.log
 npm-debug.log*
