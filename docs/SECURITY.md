@@ -41,6 +41,19 @@ pemeriksaan header `Origin` untuk metode pengubah state; PIN disimpan terenkrips
 - Hitung mundur memakai waktu server (bukan jam perangkat).
 - Pembukaan PIN oleh admin saat ini belum masuk audit log (tabel audit hanya untuk pergantian PIN).
 
+## 2c. Pergantian darurat (Tahap 9)
+- `POST /api/v1/admin/emergency-rotate` berlapis: sesi + CSRF + origin, kunci brute force scope `emergency` (8 token salah per 15 menit
+  per IP, disimpan sebagai HMAC), nonce sekali pakai, lalu token administrator diketik ulang (waktu konstan).
+- Nonce dipakai **sebelum** token diperiksa, jadi pemegang sesi yang dicuri tidak bisa menebak token lewat endpoint ini tanpa meminta
+  nonce baru tiap percobaan (dibatasi kunci dan limiter admin).
+- Token salah dijawab 403 `TOKEN_INVALID` dan dicatat di riwayat (status `skipped`); percobaan terkunci tidak dicatat agar log tidak dibanjiri.
+- Rotasi dan audit log ditulis dalam satu `db.batch()` atomik; dua pergantian bersamaan tidak membuat PIN ganda (yang kalah 409).
+- PIN baru tidak dikembalikan lewat API pergantian dan tidak di-log; kolom `reason` dibersihkan dari karakter kontrol, maks 200 karakter,
+  dan dirender dashboard dengan `textContent`.
+- Keterbatasan: perangkat yang offline tetap memakai PIN lama sampai sinkron atau kedaluwarsa (bagian 8). Pencurian sesi + token admin
+  tetap memungkinkan pergantian darurat; mitigasi: bagian 4 dan Cloudflare Access (bagian 7).
+- Rincian: EMERGENCY_ROTATION.md.
+
 ## 3. Cloudflare Secrets
 Buat nilai acak (PowerShell/cmd, Node terpasang):
 ```
@@ -105,6 +118,7 @@ ditambahkan tanpa mengubah kode.
 - **Perangkat offline dengan PIN lama tidak bisa dicabut** dari server; hanya masa berlaku dan sinkronisasi berikutnya yang membatasi.
 - **Kunci per IP di jaringan sekolah**: banyak orang berbagi satu IP publik. Seseorang yang sengaja gagal login 8 kali dapat mengunci
   login dari IP sekolah selama 15 menit; admin dapat login dari jaringan lain. Cloudflare Access (bagian 7) menghilangkan risiko ini.
+  Hal yang sama berlaku untuk kunci pergantian darurat (scope terpisah, hanya bisa dipicu oleh pemegang sesi admin).
 - **Sesi stateless**: logout hanya menghapus cookie di browser; sesi yang sudah dicuri tetap berlaku sampai habis (1 jam) kecuali `SESSION_SECRET` diganti.
 - **Rate limiting Workers bersifat perkiraan** dan terpisah di tiap lokasi Cloudflare.
-- Jam perangkat: lihat INTEGRATION_GUIDE.md (Tahap 10).
+- Jam perangkat dan cache offline: INTEGRATION_GUIDE.md bagian 4-5.
