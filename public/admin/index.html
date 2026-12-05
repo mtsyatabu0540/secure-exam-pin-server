@@ -8,6 +8,7 @@
   <title>Admin — Secure Exam PIN Server</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="emergency.css">
 </head>
 <body>
   <div id="toasts" role="status" aria-live="polite"></div>
@@ -101,9 +102,9 @@
     <section class="card emergency" aria-label="Pergantian darurat">
       <div>
         <h2>Ganti PIN Darurat</h2>
-        <p class="muted small">Membuat PIN baru seketika dan mematikan PIN lama. Fitur ini diaktifkan pada tahap berikutnya.</p>
+        <p class="muted small">Membuat PIN baru seketika dan mematikan PIN lama. Perangkat yang sedang offline tetap memakai PIN lama sampai tersambung kembali atau masa berlakunya habis.</p>
       </div>
-      <button id="emergency-button" class="btn danger" type="button" disabled>Ganti PIN Darurat</button>
+      <button id="emergency-button" class="btn danger" type="button">Ganti PIN Darurat</button>
     </section>
 
     <section class="card" aria-label="Riwayat pergantian PIN">
@@ -118,6 +119,27 @@
       </div>
     </section>
   </main>
+
+  <!-- ===== Dialog konfirmasi pergantian darurat ===== -->
+  <dialog id="emergency-dialog" aria-labelledby="emergency-title">
+    <form id="emergency-form" class="dialog-body" autocomplete="off">
+      <h2 id="emergency-title">Konfirmasi pergantian darurat</h2>
+      <p class="notice warn">PIN yang berlaku sekarang langsung dinonaktifkan dan tidak dapat dipulihkan. Siswa harus memakai PIN baru.</p>
+      <label for="emergency-reason">Alasan (opsional, tercatat di riwayat)</label>
+      <input id="emergency-reason" type="text" maxlength="200" autocomplete="off" placeholder="mis. PIN diketahui siswa">
+      <label for="emergency-token">Ketik ulang token administrator</label>
+      <input id="emergency-token" type="password" required maxlength="256" autocomplete="off" spellcheck="false">
+      <label class="check" for="emergency-confirm">
+        <input id="emergency-confirm" type="checkbox" required>
+        <span>Saya mengerti PIN lama akan langsung tidak berlaku.</span>
+      </label>
+      <p id="emergency-error" class="notice error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="emergency-cancel" class="btn" type="button">Batal</button>
+        <button id="emergency-submit" class="btn danger" type="submit">Ganti PIN Sekarang</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="app.js" defer></script>
 </body>

@@ -4,6 +4,7 @@ import { corsHeaders, withCors } from "./middleware/cors";
 import { handleHealth } from "./routes/health";
 import { handleAdminPin, handleHistory, handleStatus } from "./routes/admin-data";
 import { handleLogin, handleLogout, handleNonce, handleSession } from "./routes/admin-auth";
+import { handleEmergencyRotate } from "./routes/admin-emergency";
 import { handlePinCurrent } from "./routes/pin-current";
 import type { Env } from "./types";
 
@@ -30,6 +31,8 @@ async function handleAdmin(request: Request, env: Env, path: string): Promise<Re
       return handleSession(request, env);
     case "/api/v1/admin/nonce":
       return handleNonce(request, env);
+    case "/api/v1/admin/emergency-rotate":
+      return handleEmergencyRotate(request, env);
     case "/api/v1/admin/status":
       return handleStatus(request, env);
     case "/api/v1/admin/pin":

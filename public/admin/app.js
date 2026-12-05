@@ -16,6 +16,7 @@
     nextEpoch: 0,
     refetchTimer: null,
     loading: false,
+    rotating: false, // pergantian darurat sedang dikirim
   };
 
   // ---------- util ----------
@@ -32,6 +33,8 @@
   }
   const typeLabel = (t) => (t === "emergency" ? "Darurat" : t === "auto" ? "Otomatis" : "—");
   const statusLabel = (s) => (s === "success" ? "Berhasil" : s === "failed" ? "Gagal" : s === "skipped" ? "Dilewati" : s || "—");
+  const errorMessage = (r) => (r && r.data && r.data.error && r.data.error.message) || "";
+  const errorCode = (r) => (r && r.data && r.data.error && r.data.error.code) || "";
 
   function toast(message, kind) {
     const el = document.createElement("div");
@@ -67,6 +70,7 @@
   // ---------- tampilan ----------
   function showLogin(message) {
     hidePin();
+    closeEmergency();
     clearTimeout(state.refetchTimer);
     state.csrf = null;
     $("dash-view").hidden = true;
@@ -106,6 +110,79 @@
       state.pinTimer = setTimeout(hidePin, PIN_VISIBLE_MS);
     } else {
       toast((r.data && r.data.error && r.data.error.message) || "Gagal mengambil PIN.", "error");
+    }
+  }
+
+  // ---------- pergantian darurat ----------
+  function setEmergencyError(message) {
+    const box = $("emergency-error");
+    box.hidden = !message;
+    box.textContent = message || "";
+  }
+
+  function openEmergency() {
+    const dialog = $("emergency-dialog");
+    if (dialog.open) return;
+    $("emergency-form").reset();
+    setEmergencyError("");
+    dialog.showModal();
+    $("emergency-token").focus();
+  }
+
+  function closeEmergency() {
+    const dialog = $("emergency-dialog");
+    if (dialog.open) dialog.close();
+  }
+
+  async function onEmergencySubmit(event) {
+    event.preventDefault();
+    if (state.rotating) return;
+    const token = $("emergency-token").value;
+    const reason = $("emergency-reason").value.trim();
+    if (!token || !$("emergency-confirm").checked) return;
+
+    state.rotating = true;
+    $("emergency-submit").disabled = true;
+    $("emergency-cancel").disabled = true;
+    setEmergencyError("");
+    try {
+      // 1) nonce sekali pakai (berlaku 60 detik)
+      const n = await api("/api/v1/admin/nonce", { method: "POST" });
+      if (n.network) return setEmergencyError("Tidak dapat terhubung ke server.");
+      if (n.res.status === 401) { closeEmergency(); return showLogin("Sesi berakhir. Silakan masuk lagi."); }
+      if (!n.res.ok || !n.data || !n.data.nonce) {
+        return setEmergencyError(errorMessage(n) || "Gagal menyiapkan konfirmasi. Coba lagi.");
+      }
+
+      // 2) pergantian
+      const body = { token, nonce: n.data.nonce };
+      if (reason) body.reason = reason;
+      const r = await api("/api/v1/admin/emergency-rotate", { method: "POST", body });
+      $("emergency-token").value = ""; // token tidak dibiarkan di formulir
+
+      if (r.network) {
+        return setEmergencyError("Koneksi terputus. Periksa Segarkan dan riwayat dulu sebelum mengulang; pergantian mungkin sudah berhasil.");
+      }
+      if (r.res.ok && r.data && r.data.success) {
+        closeEmergency();
+        hidePin();
+        toast("PIN darurat dibuat. Tekan Tampilkan untuk melihat PIN baru.", "ok");
+        return loadAll(true);
+      }
+      if (r.res.status === 401) { closeEmergency(); return showLogin("Sesi berakhir. Silakan masuk lagi."); }
+      if (r.res.status === 429) {
+        const minutes = Math.max(1, Math.ceil((Number(r.res.headers.get("Retry-After")) || 0) / 60));
+        return setEmergencyError(`Terlalu banyak percobaan. Coba lagi sekitar ${minutes} menit lagi.`);
+      }
+      const code = errorCode(r);
+      if (code === "TOKEN_INVALID") return setEmergencyError("Token administrator salah.");
+      if (code === "CSRF_INVALID") return setEmergencyError("Sesi tidak valid. Muat ulang halaman lalu masuk lagi.");
+      if (code === "ROTATION_CONFLICT") loadAll(true);
+      return setEmergencyError(errorMessage(r) || "Pergantian gagal. Coba lagi.");
+    } finally {
+      state.rotating = false;
+      $("emergency-submit").disabled = false;
+      $("emergency-cancel").disabled = false;
     }
   }
 
@@ -255,6 +332,10 @@
     $("logout-button").addEventListener("click", onLogout);
     $("refresh-button").addEventListener("click", () => loadAll(false));
     $("pin-toggle").addEventListener("click", togglePin);
+    $("emergency-button").addEventListener("click", openEmergency);
+    $("emergency-form").addEventListener("submit", onEmergencySubmit);
+    $("emergency-cancel").addEventListener("click", closeEmergency);
+    $("emergency-dialog").addEventListener("close", () => { $("emergency-token").value = ""; });
     document.addEventListener("visibilitychange", () => { if (document.hidden) hidePin(); });
     setInterval(tick, 1000);
     setInterval(() => { if (!$("dash-view").hidden) loadAll(true); }, REFRESH_MS);

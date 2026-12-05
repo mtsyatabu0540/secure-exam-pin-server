@@ -20,8 +20,9 @@ Vitest (@cloudflare/vitest-pool-workers).
 
 ## 5. Struktur folder
 src/index.ts (entry), src/router.ts, src/types.ts, src/routes/health.ts,
-src/lib/{response,time,crypto,security}.ts, src/routes/{pin-current,admin-auth}.ts, src/services/admin-auth.ts, src/middleware/{admin-guard,cors}.ts, src/services/pin-rotation.ts, src/db/schema.ts, migrations/0001_init.sql, src/routes/admin-data.ts,
-public/_headers, public/admin/{index.html,app.js,styles.css}, migrations, test, docs
+src/lib/{response,time,crypto,security}.ts, src/routes/{pin-current,admin-auth,admin-data,admin-emergency}.ts,
+src/services/{admin-auth,pin-rotation,emergency-rotation}.ts, src/middleware/{admin-guard,cors}.ts, src/db/schema.ts,
+migrations/0001_init.sql, public/_headers, public/admin/{index.html,app.js,styles.css,emergency.css}, migrations, test (masih kosong, Tahap 11), docs
 
 ## 6. Keputusan desain (disetujui di Tahap 1)
 - K1: PIN random (crypto.getRandomValues, rejection sampling, tolak pola mudah).
@@ -42,8 +43,9 @@ public/_headers, public/admin/{index.html,app.js,styles.css}, migrations, test, 
 ## 6b. Daftar API (saat ini)
 - GET /api/v1/health — publik, tanpa data PIN. Mengembalikan status, server_time (WIB), server_time_utc, timezone.
 - GET /api/v1/pin/current — aplikasi siswa; header X-App-Key + X-Device-Id; mengirim verifier PBKDF2 (bukan PIN polos), pin_version, waktu server WIB, masa berlaku. Detail: docs/API_DOCUMENTATION.md.
-- POST /api/v1/admin/login, POST /api/v1/admin/logout, GET /api/v1/admin/session, POST /api/v1/admin/nonce — lihat docs/API_DOCUMENTATION.md. Endpoint data admin menyusul (Tahap 8-9).
+- POST /api/v1/admin/login, POST /api/v1/admin/logout, GET /api/v1/admin/session, POST /api/v1/admin/nonce — lihat docs/API_DOCUMENTATION.md.
 - GET /api/v1/admin/status, GET /api/v1/admin/pin, GET /api/v1/admin/history?limit= — wajib sesi, read-only.
+- POST /api/v1/admin/emergency-rotate — pergantian darurat (Tahap 9): sesi + CSRF + nonce + token diketik ulang. Detail: docs/EMERGENCY_ROTATION.md.
 - GET / -> 302 /admin/ ; /admin/ = dashboard (Static Assets).
 - Endpoint lain: 404 generik. Format error: {success:false, error:{code,message}}.
 
@@ -93,8 +95,22 @@ PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di 
 - Vanilla HTML/CSS/JS tanpa build, di public/admin; CSP ketat lewat public/_headers (tanpa inline).
 - Kartu: status PIN, PIN aktif (tersembunyi, tampil 30 dtk), pergantian berikutnya (hitung mundur dari waktu server),
   masa berlaku, pergantian terakhir, status server (Worker/DB/gagal 24 jam), riwayat. Responsif, mode terang/gelap.
-- Tombol Ganti PIN Darurat tampil tetapi nonaktif sampai Tahap 9.
 - Sesi habis (401) -> kembali ke login; auto-refresh 60 dtk.
+
+## 7f. Pergantian darurat (Tahap 9)
+- Endpoint: POST /api/v1/admin/emergency-rotate {token, nonce, reason?}. Urutan: sesi+CSRF+origin -> lockout scope 'emergency'
+  (8 gagal/15 menit per IP, hash) -> nonce dipakai atomik (sebelum token diperiksa, jadi tidak ada oracle tebak token)
+  -> token diketik ulang (waktu konstan) -> rotasi.
+- Token salah = 403 TOKEN_INVALID (bukan 401, supaya dashboard tidak mengira sesi habis); dicatat di riwayat status 'skipped'.
+- Rotasi (services/emergency-rotation.ts): satu db.batch(): PIN aktif -> superseded, insert PIN darurat
+  (rotation_type 'emergency', sequence = tertinggi hari itu + 1, issued_at = sekarang, expires_at = 00.00 WIB berikutnya),
+  log audit success + admin_identifier. Semua statement dijaga "sequence tertinggi masih sama"; balapan -> 409 ROTATION_CONFLICT tanpa perubahan.
+- PIN tidak dikembalikan dan tidak di-log; admin melihatnya lewat GET /admin/pin. Kegagalan sistem dicatat 'failed' dengan kode generik.
+- Cron/ensureDailyPin tidak menimpa PIN darurat (baris period_key sudah ada).
+- Dashboard: tombol aktif -> dialog (alasan opsional, token diketik ulang, centang konfirmasi) -> minta nonce -> kirim.
+  File: public/admin/emergency.css (gaya dialog), logika di app.js.
+- Dokumen: docs/EMERGENCY_ROTATION.md. API_DOCUMENTATION.md dan SECURITY.md masih menyebut "Tahap 9 menyusul"; digabung/diperbarui di Tahap 10.
+- Belum diuji build/jalan (ditulis tanpa akses terminal): jalankan `npx tsc --noEmit` dan uji manual sebelum Tahap 10.
 
 ## 8. Aturan keamanan
 Tanpa rahasia di repo; PIN tidak pernah di log; prepared statements; HTTPS; CORS ketat;
@@ -112,11 +128,12 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [x] Tahap 5 — PIN otomatis + Cron (generator CSPRNG, AES-GCM, PBKDF2, rotasi idempoten, cron)
 - [x] Tahap 6 — API PIN untuk siswa (GET /api/v1/pin/current, API key, device ID, rate limit)
 - [x] Tahap 7 — Keamanan dan Secrets (login admin + sesi, CSRF, nonce, lockout, CORS, SECURITY.md)
-- [x] Tahap 8 — Dashboard admin (login, status, PIN tersembunyi/tampil, hitung mundur, riwayat; tombol darurat belum aktif)
-- [ ] Tahap 9 — Pergantian darurat
+- [x] Tahap 8 — Dashboard admin (login, status, PIN tersembunyi/tampil, hitung mundur, riwayat)
+- [x] Tahap 9 — Pergantian darurat (kode ditulis dan di-push; menunggu `tsc` + uji manual oleh pemilik)
 - [ ] Tahap 10 — Dokumentasi integrasi
 - [ ] Tahap 11 — Pengujian menyeluruh
 - [ ] Tahap 12 — Deployment dan verifikasi
 
 ## 11. Tahap berikutnya
-Tahap 9: POST /api/v1/admin/emergency-rotate (sesi + CSRF + token diketik ulang + nonce sekali pakai + lockout), rotasi darurat atomik (db.batch), audit log, aktifkan tombol di dashboard.
+Tahap 10: dokumentasi integrasi untuk aplikasi Secure Exam Browser (INTEGRATION_GUIDE.md: kontrak API, verifikasi PBKDF2 di Android termasuk API 23-25,
+penyimpanan offline, jam perangkat, penanganan error), gabungkan docs/EMERGENCY_ROTATION.md ke API_DOCUMENTATION.md dan SECURITY.md.
