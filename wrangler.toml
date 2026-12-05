@@ -43,6 +43,9 @@ namespace_id = "7104"
   limit = 20
   period = 60
 
+[assets]
+directory = "./public"
+
 # Ditambahkan pada tahap berikutnya:
 # - [triggers] crons  -> Tahap 5
 # - [assets]          -> Tahap 8
