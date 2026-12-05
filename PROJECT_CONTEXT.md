@@ -20,7 +20,7 @@ Vitest (@cloudflare/vitest-pool-workers).
 
 ## 5. Struktur folder
 src/index.ts (entry), src/router.ts, src/types.ts, src/routes/health.ts,
-src/lib/{response,time,crypto}.ts, src/services/pin-rotation.ts, src/db/schema.ts, migrations/0001_init.sql, src/{services,middleware} (menyusul),
+src/lib/{response,time,crypto,security}.ts, src/routes/pin-current.ts, src/services/pin-rotation.ts, src/db/schema.ts, migrations/0001_init.sql, src/{services,middleware} (menyusul),
 public/admin, migrations, test, docs
 
 ## 6. Keputusan desain (disetujui di Tahap 1)
@@ -41,6 +41,7 @@ public/admin, migrations, test, docs
 
 ## 6b. Daftar API (saat ini)
 - GET /api/v1/health — publik, tanpa data PIN. Mengembalikan status, server_time (WIB), server_time_utc, timezone.
+- GET /api/v1/pin/current — aplikasi siswa; header X-App-Key + X-Device-Id; mengirim verifier PBKDF2 (bukan PIN polos), pin_version, waktu server WIB, masa berlaku. Detail: docs/API_DOCUMENTATION.md.
 - Endpoint lain: 404 generik. Format error: {success:false, error:{code,message}}.
 
 ## 7. Database
@@ -66,6 +67,15 @@ PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di 
 - Housekeeping tiap run: tandai expired, hapus admin_nonces kedaluwarsa, hapus auth_attempts > 7 hari.
 - Retry yang tidak membuat apa-apa (PIN sudah ada) tidak ditulis ke log.
 
+## 7c. API siswa (Tahap 6)
+- Urutan: limit IP -> API key (waktu konstan; gagal dibatasi lebih ketat) -> format device ID -> limit perangkat -> baca D1.
+- Rate limit: binding Workers Rate Limiting ([[ratelimits]]), per IP 300/60 dtk, per perangkat 10/60 dtk,
+  gagal API key 5/60 dtk. Perkiraan dan per lokasi; gagal terbuka bila binding bermasalah.
+- Tidak ada penulisan D1 per permintaan (melindungi kuota tulis D1 dari banjir permintaan); statistik
+  permintaan dilihat di analitik Cloudflare. Penyimpanan "perangkat terakhir sinkron" ditunda (opsional).
+- PIN lewat expires_at tidak pernah disajikan; tanpa PIN aktif -> 503 PIN_UNAVAILABLE.
+- Android API 23-25: PBKDF2WithHmacSHA256 belum ada (mulai API 26); butuh implementasi HMAC manual (Tahap 10).
+
 ## 8. Aturan keamanan
 Tanpa rahasia di repo; PIN tidak pernah di log; prepared statements; HTTPS; CORS ketat;
 error generik tanpa stack trace.
@@ -80,7 +90,7 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [x] Tahap 3 — Worker dan API dasar (health check, router, format respons, util waktu WIB)
 - [x] Tahap 4 — Database D1 (migrasi 0001, binding DB, tipe baris)
 - [x] Tahap 5 — PIN otomatis + Cron (generator CSPRNG, AES-GCM, PBKDF2, rotasi idempoten, cron)
-- [ ] Tahap 6 — API PIN untuk siswa
+- [x] Tahap 6 — API PIN untuk siswa (GET /api/v1/pin/current, API key, device ID, rate limit)
 - [ ] Tahap 7 — Keamanan dan Secrets
 - [ ] Tahap 8 — Dashboard admin
 - [ ] Tahap 9 — Pergantian darurat
@@ -89,4 +99,4 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [ ] Tahap 12 — Deployment dan verifikasi
 
 ## 11. Tahap berikutnya
-Tahap 6: GET /api/v1/pin/current untuk aplikasi siswa (verifier PBKDF2, waktu server, masa berlaku, pin_version), validasi API key + device ID, rate limiting.
+Tahap 7: sistem keamanan menyeluruh dan Cloudflare Secrets (ADMIN_TOKEN, SESSION_SECRET, CORS, login admin + sesi, anti-replay, rotasi token admin, SECURITY.md).
