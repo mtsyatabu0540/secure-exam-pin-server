@@ -12,6 +12,9 @@ database_name = "secure-exam-pin-db"
 database_id = "a2884104-d3d8-440b-9b62-dfe059fa1e81"
 migrations_dir = "migrations"
 
+[triggers]
+crons = ["0 17 * * *", "*/15 * * * *"]
+
 # Ditambahkan pada tahap berikutnya:
 # - [triggers] crons  -> Tahap 5
 # - [assets]          -> Tahap 8
