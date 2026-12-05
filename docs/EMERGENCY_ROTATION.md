@@ -1,6 +1,7 @@
 # EMERGENCY_ROTATION — Pergantian PIN Darurat (Tahap 9)
 
-Catatan: bagian ini akan digabung ke API_DOCUMENTATION.md dan SECURITY.md pada Tahap 10.
+Ringkasan kontrak ada di API_DOCUMENTATION.md; kontrol keamanannya di SECURITY.md bagian 2c. Dokumen ini menyimpan rincian
+alur, atomisitas, dan catatan operasional.
 
 ## POST /api/v1/admin/emergency-rotate
 Membuat PIN baru seketika dan menonaktifkan PIN aktif. PIN baru berlaku sampai 00.00 WIB berikutnya,
@@ -67,6 +68,7 @@ sehingga dua pergantian bersamaan tidak membuat PIN ganda; yang kalah mendapat 4
 
 ## Catatan operasional
 - Perangkat yang offline tetap memakai PIN lama sampai tersambung atau kedaluwarsa (keterbatasan yang diketahui, SECURITY.md bagian 8).
+  Aplikasi yang online mengambil PIN baru pada sinkronisasi berikutnya (INTEGRATION_GUIDE.md bagian 6).
 - Pergantian darurat sangat dekat 00.00 WIB menghasilkan PIN yang berlaku singkat; itu wajar.
 - Setelah mengganti `PIN_ENC_KEY`, jalankan Ganti PIN Darurat agar PIN terenkripsi dengan kunci baru.
 - Percobaan gagal/ditolak/gagal sistem tercatat di riwayat (status `skipped`/`failed`), PIN tidak pernah masuk log.
