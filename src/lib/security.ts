@@ -37,3 +37,53 @@ export async function allowedByLimiter(limiter: RateLimit | undefined, key: stri
     return true;
   }
 }
+
+// ---------- base64url, HMAC, hash ----------
+export function bytesToBase64Url(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]!);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export function base64UrlToBytes(value: string) {
+  const b64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const s = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+/** Token acak (CSPRNG), base64url. */
+export function randomToken(byteLength = 16): string {
+  return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(byteLength)));
+}
+
+export async function sha256Hex(text: string): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function hmacKey(secret: string, usage: "sign" | "verify") {
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
+    usage,
+  ]);
+}
+
+export async function hmacSign(secret: string, data: string): Promise<string> {
+  const sig = await crypto.subtle.sign("HMAC", await hmacKey(secret, "sign"), new TextEncoder().encode(data));
+  return bytesToBase64Url(new Uint8Array(sig));
+}
+
+/** Verifikasi HMAC (subtle.verify berjalan dalam waktu konstan). */
+export async function hmacVerify(secret: string, data: string, signatureB64Url: string): Promise<boolean> {
+  try {
+    return await crypto.subtle.verify(
+      "HMAC",
+      await hmacKey(secret, "verify"),
+      base64UrlToBytes(signatureB64Url),
+      new TextEncoder().encode(data),
+    );
+  } catch {
+    return false;
+  }
+}

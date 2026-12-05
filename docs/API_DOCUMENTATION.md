@@ -72,3 +72,32 @@ Untuk API 23-25 gunakan implementasi PBKDF2 sendiri di atas `Mac "HmacSHA256"` (
 API key yang tertanam di aplikasi dapat diekstrak oleh pihak yang membongkar APK. Pihak tersebut dapat
 memanggil endpoint ini dan menerima verifier, lalu menebak PIN secara offline (hanya 1.000.000 kemungkinan).
 Pembatasan laju dan pencatatan pelanggaran di aplikasi hanya mengurangi, tidak menghilangkan, risiko ini.
+
+## Endpoint admin (`/api/v1/admin/*`)
+Semua endpoint admin dibatasi laju per IP. Sesi memakai cookie `__Host-admin_session`
+(`HttpOnly; Secure; SameSite=Strict`). Metode pengubah state (POST) wajib header `X-CSRF-Token`
+(dari respons login atau `GET /session`) dan, bila browser mengirim `Origin`, origin harus cocok.
+Data admin (status PIN, riwayat, pergantian darurat) ditambahkan di Tahap 8 dan 9.
+
+### POST /api/v1/admin/login
+Body JSON (maks 2 KB): `{"token": "<ADMIN_TOKEN>", "identifier": "Pak Budi"}` (`identifier` opsional,
+1-32 karakter `[A-Za-z0-9 ._-]`, dipakai untuk audit).
+- 200: `{success, identifier, csrf_token, expires_at, expires_at_epoch}` + `Set-Cookie`
+- 400 INVALID_REQUEST, 401 UNAUTHORIZED (generik), 403 FORBIDDEN_ORIGIN,
+  413 PAYLOAD_TOO_LARGE, 429 TOO_MANY_ATTEMPTS (`Retry-After`), 503 SERVICE_UNAVAILABLE
+- 500 bila `ADMIN_TOKEN`/`SESSION_SECRET` belum diatur atau kurang dari 32 karakter.
+
+### GET /api/v1/admin/session
+Memeriksa sesi. 200: `{success, authenticated, identifier, csrf_token, expires_at, expires_at_epoch}`; 401 bila tidak ada sesi.
+
+### POST /api/v1/admin/logout
+Menghapus cookie sesi. 200: `{success: true}`.
+
+### POST /api/v1/admin/nonce
+Wajib sesi + `X-CSRF-Token`. 200: `{success, nonce, expires_at_epoch, valid_for_seconds: 60}`.
+Nonce hanya berlaku sekali dan dipakai oleh pergantian darurat (Tahap 9).
+
+### CORS
+Tanpa `ALLOWED_ORIGIN`, tidak ada header CORS. Bila diatur, hanya origin yang sama persis yang menerima
+`Access-Control-Allow-*`; preflight dari origin lain dijawab 403. Dashboard yang disajikan Worker yang sama (Tahap 8)
+tidak memerlukan CORS.

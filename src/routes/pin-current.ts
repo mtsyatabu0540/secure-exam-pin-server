@@ -38,7 +38,12 @@ export async function handlePinCurrent(request: Request, env: Env): Promise<Resp
 
   // 2) API key aplikasi (waktu konstan); kegagalan dibatasi lebih ketat
   const appKey = request.headers.get("X-App-Key") ?? "";
-  if (!(await timingSafeEqualStrings(appKey, env.APP_API_KEY))) {
+  // Kunci saat ini dan (selama transisi rotasi) kunci sebelumnya; keduanya selalu dihitung.
+  const matchesCurrent = await timingSafeEqualStrings(appKey, env.APP_API_KEY);
+  const matchesPrevious = env.APP_API_KEY_PREVIOUS
+    ? await timingSafeEqualStrings(appKey, env.APP_API_KEY_PREVIOUS)
+    : false;
+  if (!matchesCurrent && !matchesPrevious) {
     if (!(await allowedByLimiter(env.AUTH_FAIL_LIMITER, ip))) {
       return errorResponse(429, "RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi nanti.", RETRY_AFTER);
     }

@@ -20,7 +20,7 @@ Vitest (@cloudflare/vitest-pool-workers).
 
 ## 5. Struktur folder
 src/index.ts (entry), src/router.ts, src/types.ts, src/routes/health.ts,
-src/lib/{response,time,crypto,security}.ts, src/routes/pin-current.ts, src/services/pin-rotation.ts, src/db/schema.ts, migrations/0001_init.sql, src/{services,middleware} (menyusul),
+src/lib/{response,time,crypto,security}.ts, src/routes/{pin-current,admin-auth}.ts, src/services/admin-auth.ts, src/middleware/{admin-guard,cors}.ts, src/services/pin-rotation.ts, src/db/schema.ts, migrations/0001_init.sql, src/{services,middleware} (menyusul),
 public/admin, migrations, test, docs
 
 ## 6. Keputusan desain (disetujui di Tahap 1)
@@ -42,6 +42,7 @@ public/admin, migrations, test, docs
 ## 6b. Daftar API (saat ini)
 - GET /api/v1/health — publik, tanpa data PIN. Mengembalikan status, server_time (WIB), server_time_utc, timezone.
 - GET /api/v1/pin/current — aplikasi siswa; header X-App-Key + X-Device-Id; mengirim verifier PBKDF2 (bukan PIN polos), pin_version, waktu server WIB, masa berlaku. Detail: docs/API_DOCUMENTATION.md.
+- POST /api/v1/admin/login, POST /api/v1/admin/logout, GET /api/v1/admin/session, POST /api/v1/admin/nonce — lihat docs/API_DOCUMENTATION.md. Endpoint data admin menyusul (Tahap 8-9).
 - Endpoint lain: 404 generik. Format error: {success:false, error:{code,message}}.
 
 ## 7. Database
@@ -76,6 +77,16 @@ PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di 
 - PIN lewat expires_at tidak pernah disajikan; tanpa PIN aktif -> 503 PIN_UNAVAILABLE.
 - Android API 23-25: PBKDF2WithHmacSHA256 belum ada (mulai API 26); butuh implementasi HMAC manual (Tahap 10).
 
+## 7d. Keamanan admin (Tahap 7)
+- Rahasia: ADMIN_TOKEN, SESSION_SECRET (>= 32 karakter, gagal tertutup bila kosong/pendek), PIN_ENC_KEY, APP_API_KEY
+  (+ APP_API_KEY_PREVIOUS opsional untuk transisi rotasi). ENVIRONMENT=development hanya lokal.
+- Sesi: cookie __Host-admin_session (HttpOnly, Secure, SameSite=Strict), payload ditandatangani HMAC-SHA256, berlaku 1 jam,
+  tanpa state di D1. Pencabutan massal = ganti SESSION_SECRET. CSRF token (dari login/GET session) wajib untuk POST.
+- Brute force: 8 gagal/15 menit per IP (hash HMAC) -> kunci; token benar pun ditolak saat terkunci. Limiter admin per IP.
+- Anti-replay: nonce 60 detik, disimpan sebagai hash, dipakai atomik (UPDATE ... used_at IS NULL).
+- CORS: hanya ALLOWED_ORIGIN yang cocok persis; endpoint siswa tanpa CORS.
+- Dokumen: docs/SECURITY.md (kontrol, rotasi, pemulihan, keterbatasan).
+
 ## 8. Aturan keamanan
 Tanpa rahasia di repo; PIN tidak pernah di log; prepared statements; HTTPS; CORS ketat;
 error generik tanpa stack trace.
@@ -91,7 +102,7 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [x] Tahap 4 — Database D1 (migrasi 0001, binding DB, tipe baris)
 - [x] Tahap 5 — PIN otomatis + Cron (generator CSPRNG, AES-GCM, PBKDF2, rotasi idempoten, cron)
 - [x] Tahap 6 — API PIN untuk siswa (GET /api/v1/pin/current, API key, device ID, rate limit)
-- [ ] Tahap 7 — Keamanan dan Secrets
+- [x] Tahap 7 — Keamanan dan Secrets (login admin + sesi, CSRF, nonce, lockout, CORS, SECURITY.md)
 - [ ] Tahap 8 — Dashboard admin
 - [ ] Tahap 9 — Pergantian darurat
 - [ ] Tahap 10 — Dokumentasi integrasi
@@ -99,4 +110,4 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [ ] Tahap 12 — Deployment dan verifikasi
 
 ## 11. Tahap berikutnya
-Tahap 7: sistem keamanan menyeluruh dan Cloudflare Secrets (ADMIN_TOKEN, SESSION_SECRET, CORS, login admin + sesi, anti-replay, rotasi token admin, SECURITY.md).
+Tahap 8: dashboard administrator (halaman login, status PIN aktif, hitung mundur, riwayat; endpoint data admin read-only) disajikan Worker yang sama (Static Assets).
