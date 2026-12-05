@@ -4,7 +4,14 @@ name = "secure-exam-pin-server"
 main = "src/index.ts"
 compatibility_date = "2025-09-01"
 
+# Database D1. database_id BUKAN rahasia, tetapi harus diganti dengan ID milik Anda
+# (hasil `wrangler d1 create secure-exam-pin-db`).
+[[d1_databases]]
+binding = "DB"
+database_name = "secure-exam-pin-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
 # Ditambahkan pada tahap berikutnya:
-# - [[d1_databases]]  -> Tahap 4
 # - [triggers] crons  -> Tahap 5
 # - [assets]          -> Tahap 8

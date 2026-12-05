@@ -20,7 +20,7 @@ Vitest (@cloudflare/vitest-pool-workers).
 
 ## 5. Struktur folder
 src/index.ts (entry), src/router.ts, src/types.ts, src/routes/health.ts,
-src/lib/{response,time}.ts, src/{services,middleware} (menyusul),
+src/lib/{response,time}.ts, src/db/schema.ts, migrations/0001_init.sql, src/{services,middleware} (menyusul),
 public/admin, migrations, test, docs
 
 ## 6. Keputusan desain (disetujui di Tahap 1)
@@ -43,8 +43,12 @@ public/admin, migrations, test, docs
 - GET /api/v1/health — publik, tanpa data PIN. Mengembalikan status, server_time (WIB), server_time_utc, timezone.
 - Endpoint lain: 404 generik. Format error: {success:false, error:{code,message}}.
 
-## 7. Database (rencana)
-pin_settings, pin_rotation_logs, admin_nonces, auth_attempts.
+## 7. Database
+Tabel: pin_settings, pin_rotation_logs, admin_nonces, auth_attempts (migrations/0001_init.sql).
+Detail dan aturan layanan: docs/DATABASE_SCHEMA.md. Waktu = epoch detik UTC.
+Perubahan dari rancangan Tahap 1: kolom `version` diganti memakai `id` sebagai pin_version;
+tambah `period_key` + `sequence` (idempotensi cron, banyak pergantian darurat per hari).
+PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di Tahap 5).
 
 ## 8. Aturan keamanan
 Tanpa rahasia di repo; PIN tidak pernah di log; prepared statements; HTTPS; CORS ketat;
@@ -58,7 +62,7 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [x] Tahap 1 — Analisis dan arsitektur (disetujui)
 - [x] Tahap 2 — Repo dan struktur folder (file dasar dibuat)
 - [x] Tahap 3 — Worker dan API dasar (health check, router, format respons, util waktu WIB)
-- [ ] Tahap 4 — Database D1
+- [x] Tahap 4 — Database D1 (migrasi 0001, binding DB, tipe baris)
 - [ ] Tahap 5 — PIN otomatis + Cron
 - [ ] Tahap 6 — API PIN untuk siswa
 - [ ] Tahap 7 — Keamanan dan Secrets
@@ -69,4 +73,4 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [ ] Tahap 12 — Deployment dan verifikasi
 
 ## 11. Tahap berikutnya
-Tahap 4: migrasi D1 (pin_settings, pin_rotation_logs, admin_nonces, auth_attempts), binding D1 di wrangler.toml.
+Tahap 5: pembuatan PIN (CSPRNG), enkripsi AES-GCM, hash PBKDF2, layanan rotasi idempoten, Cron Trigger.
