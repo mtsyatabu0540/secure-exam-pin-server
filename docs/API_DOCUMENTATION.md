@@ -9,6 +9,7 @@ Publik. Tidak membaca database dan tidak memuat PIN.
 
 ## GET /api/v1/pin/current
 Dipakai aplikasi Secure Exam Browser. Hanya **membaca** PIN aktif; tidak pernah membuat PIN.
+Cara aplikasi memakainya (validasi respons, cache offline, jam perangkat, error): INTEGRATION_GUIDE.md.
 
 ### Permintaan
 | Header | Wajib | Keterangan |
@@ -42,10 +43,10 @@ Dipakai aplikasi Secure Exam Browser. Hanya **membaca** PIN aktif; tidak pernah 
 Nilai di atas hanya contoh format. **PIN polos tidak dikirim.** Aplikasi memeriksa PIN yang diketik
 pengguna dengan menghitung `PBKDF2-HMAC-SHA256(PIN UTF-8, salt (base64-decode), iterations, 32 byte)`,
 meng-encode base64, lalu membandingkannya dengan `hash` secara waktu-konstan.
-Semua perangkat menerima verifier yang sama.
+Semua perangkat menerima verifier yang sama. Test vector ada di INTEGRATION_GUIDE.md bagian 3.
 
 Catatan untuk aplikasi Android: `SecretKeyFactory "PBKDF2WithHmacSHA256"` baru tersedia mulai API 26.
-Untuk API 23-25 gunakan implementasi PBKDF2 sendiri di atas `Mac "HmacSHA256"` (dibahas di Tahap 10).
+Untuk semua API (23+) gunakan implementasi PBKDF2 di atas `Mac "HmacSHA256"` yang diberikan di INTEGRATION_GUIDE.md.
 
 ### Kode error
 | HTTP | code | Arti | Tindakan aplikasi |
@@ -67,8 +68,9 @@ Untuk API 23-25 gunakan implementasi PBKDF2 sendiri di atas `Mac "HmacSHA256"` (
   Cloudflare; ia untuk meredam penyalahgunaan, bukan batas ketat.
 - Jika binding rate limit bermasalah, permintaan tetap dilayani (gagal terbuka) agar PIN keluar tidak terkunci.
 - Tidak ada header CORS: endpoint ini untuk aplikasi native, bukan browser.
+- Setelah pergantian darurat, `pin_version` naik dan `issued_at_epoch` menjadi waktu pergantian; `expires_at_epoch` tetap 00.00 WIB berikutnya.
 
-### Keterbatasan (dicatat juga di SECURITY.md, Tahap 7)
+### Keterbatasan (dicatat juga di SECURITY.md)
 API key yang tertanam di aplikasi dapat diekstrak oleh pihak yang membongkar APK. Pihak tersebut dapat
 memanggil endpoint ini dan menerima verifier, lalu menebak PIN secara offline (hanya 1.000.000 kemungkinan).
 Pembatasan laju dan pencatatan pelanggaran di aplikasi hanya mengurangi, tidak menghilangkan, risiko ini.
@@ -77,7 +79,6 @@ Pembatasan laju dan pencatatan pelanggaran di aplikasi hanya mengurangi, tidak m
 Semua endpoint admin dibatasi laju per IP. Sesi memakai cookie `__Host-admin_session`
 (`HttpOnly; Secure; SameSite=Strict`). Metode pengubah state (POST) wajib header `X-CSRF-Token`
 (dari respons login atau `GET /session`) dan, bila browser mengirim `Origin`, origin harus cocok.
-Pergantian darurat ditambahkan di Tahap 9.
 
 ### POST /api/v1/admin/login
 Body JSON (maks 2 KB): `{"token": "<ADMIN_TOKEN>", "identifier": "Pak Budi"}` (`identifier` opsional,
@@ -95,7 +96,15 @@ Menghapus cookie sesi. 200: `{success: true}`.
 
 ### POST /api/v1/admin/nonce
 Wajib sesi + `X-CSRF-Token`. 200: `{success, nonce, expires_at_epoch, valid_for_seconds: 60}`.
-Nonce hanya berlaku sekali dan dipakai oleh pergantian darurat (Tahap 9).
+Nonce hanya berlaku sekali dan dipakai oleh pergantian darurat.
+
+### POST /api/v1/admin/emergency-rotate
+Membuat PIN baru seketika dan menonaktifkan PIN aktif; PIN baru berlaku sampai 00.00 WIB berikutnya.
+Wajib sesi + `X-CSRF-Token`. Body JSON (maks 2 KB): `{"token": "<ADMIN_TOKEN diketik ulang>", "nonce": "<dari /nonce>", "reason": "opsional, maks 200 karakter"}`.
+- 200: `{success, rotation_type: "emergency", pin_version, sequence, issued_at, expires_at, issued_at_epoch, expires_at_epoch, rotated_by}`. PIN **tidak** dikembalikan; lihat lewat `GET /admin/pin`.
+- 400 INVALID_REQUEST / NONCE_INVALID, 401 UNAUTHORIZED (sesi), 403 CSRF_INVALID / FORBIDDEN_ORIGIN / TOKEN_INVALID (token salah; sengaja bukan 401),
+  405, 409 ROTATION_CONFLICT (ada pergantian lain bersamaan, tidak ada yang berubah), 413, 429 TOO_MANY_ATTEMPTS / RATE_LIMITED, 500 INTERNAL_ERROR, 503 SERVICE_UNAVAILABLE.
+- Terkunci 15 menit setelah 8 token salah per IP (terpisah dari kunci login). Rincian alur, atomisitas, dan operasional: EMERGENCY_ROTATION.md.
 
 ### GET /api/v1/admin/status
 Wajib sesi. Status server dan PIN aktif **tanpa nilai PIN**.
@@ -123,6 +132,7 @@ Wajib sesi. Mengembalikan PIN aktif terbaca: `{success, pin, pin_version, expire
 ### GET /api/v1/admin/history?limit=20
 Wajib sesi. `limit` 1-100 (default 20), selain itu 400. Item terbaru lebih dulu, **tanpa PIN**:
 `{id, at, type, status, admin_identifier, description, pin_version, period_key, issued_at, expires_at, pin_status}`.
+`type`: `auto` atau `emergency`; `status`: `success`, `failed`, atau `skipped` (mis. token darurat salah).
 
 ### Dashboard
 Halaman `/admin/` (dilayani Workers Static Assets). `/` dialihkan ke `/admin/`. Tidak ada token di JavaScript;
@@ -130,5 +140,5 @@ CSP `default-src 'none'; script-src 'self'; ...` melarang skrip dan gaya inline.
 
 ### CORS
 Tanpa `ALLOWED_ORIGIN`, tidak ada header CORS. Bila diatur, hanya origin yang sama persis yang menerima
-`Access-Control-Allow-*`; preflight dari origin lain dijawab 403. Dashboard yang disajikan Worker yang sama (Tahap 8)
+`Access-Control-Allow-*`; preflight dari origin lain dijawab 403. Dashboard yang disajikan Worker yang sama
 tidak memerlukan CORS.
