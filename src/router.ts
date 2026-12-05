@@ -2,6 +2,7 @@ import { errorResponse } from "./lib/response";
 import { allowedByLimiter, clientIp } from "./lib/security";
 import { corsHeaders, withCors } from "./middleware/cors";
 import { handleHealth } from "./routes/health";
+import { handleAdminPin, handleHistory, handleStatus } from "./routes/admin-data";
 import { handleLogin, handleLogout, handleNonce, handleSession } from "./routes/admin-auth";
 import { handlePinCurrent } from "./routes/pin-current";
 import type { Env } from "./types";
@@ -29,6 +30,12 @@ async function handleAdmin(request: Request, env: Env, path: string): Promise<Re
       return handleSession(request, env);
     case "/api/v1/admin/nonce":
       return handleNonce(request, env);
+    case "/api/v1/admin/status":
+      return handleStatus(request, env);
+    case "/api/v1/admin/pin":
+      return handleAdminPin(request, env);
+    case "/api/v1/admin/history":
+      return handleHistory(request, env);
     default:
       return errorResponse(404, "NOT_FOUND", "Endpoint tidak ditemukan.");
   }
@@ -41,6 +48,11 @@ export async function handleRequest(
 ): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
+
+  // Halaman utama mengarah ke dashboard (aset statis dilayani langsung oleh Workers Static Assets).
+  if (path === "/") {
+    return new Response(null, { status: 302, headers: { Location: "/admin/", "Cache-Control": "no-store" } });
+  }
 
   if (path === "/api/v1/health") {
     if (request.method !== "GET") {

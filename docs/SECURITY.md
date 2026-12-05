@@ -32,6 +32,15 @@ Tambahan: perbandingan token/kunci dalam waktu konstan; cookie `__Host-` (tanpa 
 pemeriksaan header `Origin` untuk metode pengubah state; PIN disimpan terenkripsi AES-256-GCM terikat ke barisnya;
 `ADMIN_TOKEN`/`SESSION_SECRET` yang kosong atau pendek membuat endpoint admin gagal tertutup (500).
 
+## 2b. Dashboard admin (Tahap 8)
+- Halaman statis dengan CSP ketat (`script-src 'self'; style-src 'self'; frame-ancestors 'none'`): tanpa skrip/gaya inline,
+  sehingga injeksi HTML tidak dapat menjalankan skrip. Semua data server dirender dengan `textContent`.
+- Token admin hanya diketik di formulir dan dikosongkan segera setelah dikirim; tidak disimpan di localStorage/sessionStorage.
+- PIN aktif diminta lewat `GET /api/v1/admin/pin` hanya saat tombol Tampilkan ditekan; disembunyikan otomatis setelah
+  30 detik atau saat tab disembunyikan; tidak disimpan di storage; respons `no-store`.
+- Hitung mundur memakai waktu server (bukan jam perangkat).
+- Pembukaan PIN oleh admin saat ini belum masuk audit log (tabel audit hanya untuk pergantian PIN).
+
 ## 3. Cloudflare Secrets
 Buat nilai acak (PowerShell/cmd, Node terpasang):
 ```

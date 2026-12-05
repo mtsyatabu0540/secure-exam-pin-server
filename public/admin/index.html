@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <title>Admin — Secure Exam PIN Server</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="toasts" role="status" aria-live="polite"></div>
+
+  <!-- ===== Login ===== -->
+  <main id="login-view" class="login" hidden>
+    <form id="login-form" class="card login-card" autocomplete="off">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">PIN</span>
+        <div>
+          <h1>Secure Exam PIN Server</h1>
+          <p class="muted">Masuk sebagai administrator</p>
+        </div>
+      </div>
+      <p id="login-message" class="notice" hidden></p>
+      <label for="token">Token administrator</label>
+      <input id="token" name="token" type="password" required minlength="1" maxlength="256" autocomplete="off" spellcheck="false">
+      <label for="identifier">Nama (opsional, untuk catatan audit)</label>
+      <input id="identifier" name="identifier" type="text" maxlength="32" pattern="[A-Za-z0-9 ._\-]{1,32}" autocomplete="off" placeholder="mis. Pak Budi">
+      <button id="login-button" class="btn primary" type="submit">Masuk</button>
+      <p class="muted small">Token tidak disimpan di browser. Sesi berakhir otomatis setelah 1 jam.</p>
+    </form>
+  </main>
+
+  <!-- ===== Dashboard ===== -->
+  <main id="dash-view" class="dash" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">PIN</span>
+        <div>
+          <h1>Secure Exam PIN Server</h1>
+          <p class="muted small">Masuk sebagai <strong id="who">admin</strong></p>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="refresh-button" class="btn" type="button">Segarkan</button>
+        <button id="logout-button" class="btn" type="button">Keluar</button>
+      </div>
+    </header>
+
+    <p id="alert-box" class="notice warn" role="alert" hidden></p>
+
+    <section class="grid" aria-label="Status PIN">
+      <article class="card">
+        <h2>Status PIN</h2>
+        <p><span id="pin-badge" class="badge">—</span></p>
+        <p class="muted small">Versi PIN: <span id="pin-version">—</span> · Jenis: <span id="pin-type">—</span></p>
+      </article>
+
+      <article class="card">
+        <h2>PIN aktif</h2>
+        <p id="pin-value" class="pin" aria-live="polite">••••••</p>
+        <button id="pin-toggle" class="btn" type="button">Tampilkan</button>
+        <p class="muted small">Disembunyikan otomatis setelah 30 detik.</p>
+      </article>
+
+      <article class="card">
+        <h2>Pergantian berikutnya</h2>
+        <p id="countdown" class="big">—</p>
+        <p class="muted small" id="next-at">—</p>
+      </article>
+
+      <article class="card">
+        <h2>Masa berlaku</h2>
+        <dl class="kv">
+          <dt>Diterbitkan</dt><dd id="issued-at">—</dd>
+          <dt>Kedaluwarsa</dt><dd id="expires-at">—</dd>
+        </dl>
+      </article>
+
+      <article class="card">
+        <h2>Pergantian terakhir</h2>
+        <dl class="kv">
+          <dt>Jenis</dt><dd id="last-type">—</dd>
+          <dt>Waktu</dt><dd id="last-at">—</dd>
+          <dt>Oleh</dt><dd id="last-by">—</dd>
+        </dl>
+      </article>
+
+      <article class="card">
+        <h2>Status server</h2>
+        <dl class="kv">
+          <dt>Server</dt><dd id="srv-status">—</dd>
+          <dt>Database</dt><dd id="srv-db">—</dd>
+          <dt>Gagal 24 jam</dt><dd id="srv-fail">—</dd>
+          <dt>Waktu server</dt><dd id="srv-time">—</dd>
+        </dl>
+      </article>
+    </section>
+
+    <section class="card emergency" aria-label="Pergantian darurat">
+      <div>
+        <h2>Ganti PIN Darurat</h2>
+        <p class="muted small">Membuat PIN baru seketika dan mematikan PIN lama. Fitur ini diaktifkan pada tahap berikutnya.</p>
+      </div>
+      <button id="emergency-button" class="btn danger" type="button" disabled>Ganti PIN Darurat</button>
+    </section>
+
+    <section class="card" aria-label="Riwayat pergantian PIN">
+      <h2>Riwayat pergantian PIN</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Waktu</th><th>Jenis</th><th>Status</th><th>Versi</th><th>Oleh</th><th>Keterangan</th></tr>
+          </thead>
+          <tbody id="history-body"><tr><td colspan="6" class="muted">Memuat…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

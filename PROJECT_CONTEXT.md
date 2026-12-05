@@ -20,8 +20,8 @@ Vitest (@cloudflare/vitest-pool-workers).
 
 ## 5. Struktur folder
 src/index.ts (entry), src/router.ts, src/types.ts, src/routes/health.ts,
-src/lib/{response,time,crypto,security}.ts, src/routes/{pin-current,admin-auth}.ts, src/services/admin-auth.ts, src/middleware/{admin-guard,cors}.ts, src/services/pin-rotation.ts, src/db/schema.ts, migrations/0001_init.sql, src/{services,middleware} (menyusul),
-public/admin, migrations, test, docs
+src/lib/{response,time,crypto,security}.ts, src/routes/{pin-current,admin-auth}.ts, src/services/admin-auth.ts, src/middleware/{admin-guard,cors}.ts, src/services/pin-rotation.ts, src/db/schema.ts, migrations/0001_init.sql, src/routes/admin-data.ts,
+public/_headers, public/admin/{index.html,app.js,styles.css}, migrations, test, docs
 
 ## 6. Keputusan desain (disetujui di Tahap 1)
 - K1: PIN random (crypto.getRandomValues, rejection sampling, tolak pola mudah).
@@ -43,6 +43,8 @@ public/admin, migrations, test, docs
 - GET /api/v1/health — publik, tanpa data PIN. Mengembalikan status, server_time (WIB), server_time_utc, timezone.
 - GET /api/v1/pin/current — aplikasi siswa; header X-App-Key + X-Device-Id; mengirim verifier PBKDF2 (bukan PIN polos), pin_version, waktu server WIB, masa berlaku. Detail: docs/API_DOCUMENTATION.md.
 - POST /api/v1/admin/login, POST /api/v1/admin/logout, GET /api/v1/admin/session, POST /api/v1/admin/nonce — lihat docs/API_DOCUMENTATION.md. Endpoint data admin menyusul (Tahap 8-9).
+- GET /api/v1/admin/status, GET /api/v1/admin/pin, GET /api/v1/admin/history?limit= — wajib sesi, read-only.
+- GET / -> 302 /admin/ ; /admin/ = dashboard (Static Assets).
 - Endpoint lain: 404 generik. Format error: {success:false, error:{code,message}}.
 
 ## 7. Database
@@ -87,6 +89,13 @@ PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di 
 - CORS: hanya ALLOWED_ORIGIN yang cocok persis; endpoint siswa tanpa CORS.
 - Dokumen: docs/SECURITY.md (kontrol, rotasi, pemulihan, keterbatasan).
 
+## 7e. Dashboard (Tahap 8)
+- Vanilla HTML/CSS/JS tanpa build, di public/admin; CSP ketat lewat public/_headers (tanpa inline).
+- Kartu: status PIN, PIN aktif (tersembunyi, tampil 30 dtk), pergantian berikutnya (hitung mundur dari waktu server),
+  masa berlaku, pergantian terakhir, status server (Worker/DB/gagal 24 jam), riwayat. Responsif, mode terang/gelap.
+- Tombol Ganti PIN Darurat tampil tetapi nonaktif sampai Tahap 9.
+- Sesi habis (401) -> kembali ke login; auto-refresh 60 dtk.
+
 ## 8. Aturan keamanan
 Tanpa rahasia di repo; PIN tidak pernah di log; prepared statements; HTTPS; CORS ketat;
 error generik tanpa stack trace.
@@ -103,11 +112,11 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [x] Tahap 5 — PIN otomatis + Cron (generator CSPRNG, AES-GCM, PBKDF2, rotasi idempoten, cron)
 - [x] Tahap 6 — API PIN untuk siswa (GET /api/v1/pin/current, API key, device ID, rate limit)
 - [x] Tahap 7 — Keamanan dan Secrets (login admin + sesi, CSRF, nonce, lockout, CORS, SECURITY.md)
-- [ ] Tahap 8 — Dashboard admin
+- [x] Tahap 8 — Dashboard admin (login, status, PIN tersembunyi/tampil, hitung mundur, riwayat; tombol darurat belum aktif)
 - [ ] Tahap 9 — Pergantian darurat
 - [ ] Tahap 10 — Dokumentasi integrasi
 - [ ] Tahap 11 — Pengujian menyeluruh
 - [ ] Tahap 12 — Deployment dan verifikasi
 
 ## 11. Tahap berikutnya
-Tahap 8: dashboard administrator (halaman login, status PIN aktif, hitung mundur, riwayat; endpoint data admin read-only) disajikan Worker yang sama (Static Assets).
+Tahap 9: POST /api/v1/admin/emergency-rotate (sesi + CSRF + token diketik ulang + nonce sekali pakai + lockout), rotasi darurat atomik (db.batch), audit log, aktifkan tombol di dashboard.

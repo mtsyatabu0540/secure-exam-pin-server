@@ -21,7 +21,8 @@ npm install
 npm run typecheck
 npm run dev
 ```
-Lalu buka http://localhost:8787/api/v1/health
+Lalu buka http://localhost:8787/api/v1/health (cek server)
+dan http://localhost:8787/admin/ (dashboard administrator).
 
 ## Status
 Lihat `PROJECT_CONTEXT.md` untuk progres tahap dan keputusan desain.

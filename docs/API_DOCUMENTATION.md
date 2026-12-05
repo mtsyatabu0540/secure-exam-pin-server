@@ -77,7 +77,7 @@ Pembatasan laju dan pencatatan pelanggaran di aplikasi hanya mengurangi, tidak m
 Semua endpoint admin dibatasi laju per IP. Sesi memakai cookie `__Host-admin_session`
 (`HttpOnly; Secure; SameSite=Strict`). Metode pengubah state (POST) wajib header `X-CSRF-Token`
 (dari respons login atau `GET /session`) dan, bila browser mengirim `Origin`, origin harus cocok.
-Data admin (status PIN, riwayat, pergantian darurat) ditambahkan di Tahap 8 dan 9.
+Pergantian darurat ditambahkan di Tahap 9.
 
 ### POST /api/v1/admin/login
 Body JSON (maks 2 KB): `{"token": "<ADMIN_TOKEN>", "identifier": "Pak Budi"}` (`identifier` opsional,
@@ -96,6 +96,37 @@ Menghapus cookie sesi. 200: `{success: true}`.
 ### POST /api/v1/admin/nonce
 Wajib sesi + `X-CSRF-Token`. 200: `{success, nonce, expires_at_epoch, valid_for_seconds: 60}`.
 Nonce hanya berlaku sekali dan dipakai oleh pergantian darurat (Tahap 9).
+
+### GET /api/v1/admin/status
+Wajib sesi. Status server dan PIN aktif **tanpa nilai PIN**.
+```json
+{
+  "success": true,
+  "server": {"status": "ok", "database": "ok", "timezone": "Asia/Jakarta"},
+  "server_time": "2026-12-06T09:30:00+07:00",
+  "server_time_epoch": 1765000000,
+  "pin": {"state": "active", "pin_version": 12, "period_key": "2026-12-06", "rotation_type": "auto",
+          "issued_at": "...", "expires_at": "...", "expires_at_epoch": 0, "seconds_remaining": 52200},
+  "next_rotation": {"at": "2026-12-07T00:00:00+07:00", "at_epoch": 0, "seconds_until": 52200},
+  "last_rotation": {"type": "auto", "at": "...", "admin_identifier": null},
+  "recent_failures_24h": 0
+}
+```
+`pin.state`: `active`, `expired` (status aktif tetapi sudah lewat `expires_at`; tidak disajikan ke aplikasi), atau `unavailable`.
+Bila database tidak dapat dijangkau: tetap 200 dengan `server.database = "error"`.
+
+### GET /api/v1/admin/pin
+Wajib sesi. Mengembalikan PIN aktif terbaca: `{success, pin, pin_version, expires_at}`.
+404 `PIN_UNAVAILABLE` bila tidak ada PIN aktif; 500 `PIN_UNREADABLE` bila PIN tersimpan tidak bisa didekripsi
+(mis. `PIN_ENC_KEY` berubah); 503 bila database tidak tersedia. Nilai PIN tidak pernah di-log.
+
+### GET /api/v1/admin/history?limit=20
+Wajib sesi. `limit` 1-100 (default 20), selain itu 400. Item terbaru lebih dulu, **tanpa PIN**:
+`{id, at, type, status, admin_identifier, description, pin_version, period_key, issued_at, expires_at, pin_status}`.
+
+### Dashboard
+Halaman `/admin/` (dilayani Workers Static Assets). `/` dialihkan ke `/admin/`. Tidak ada token di JavaScript;
+CSP `default-src 'none'; script-src 'self'; ...` melarang skrip dan gaya inline.
 
 ### CORS
 Tanpa `ALLOWED_ORIGIN`, tidak ada header CORS. Bila diatur, hanya origin yang sama persis yang menerima
