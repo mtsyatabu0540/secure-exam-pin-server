@@ -31,6 +31,7 @@ import {
   makeEnv,
   nowSec,
   send,
+  tamperCookie,
 } from "./helpers";
 import type { Env } from "../src/types";
 
@@ -283,8 +284,7 @@ describe("GET /admin/session", () => {
 
   it("tanda tangan diubah -> 401", async () => {
     const s = await loginAdmin();
-    const last = s.cookie.slice(-1);
-    const tampered = { ...s, cookie: s.cookie.slice(0, -1) + (last === "A" ? "B" : "A") };
+    const tampered = { ...s, cookie: tamperCookie(s.cookie) };
     await expectError(await adminFetch("/api/v1/admin/session", tampered), 401, "UNAUTHORIZED");
   });
 

@@ -88,11 +88,12 @@ describe("header keamanan pada respons JSON", () => {
 
 describe("kegagalan tak terduga", () => {
   it("exception yang lolos -> 500 generik tanpa stack trace atau pesan asli", async () => {
-    const hostile = new Proxy(makeEnv(), {
-      get(target, prop, receiver) {
-        if (prop === "APP_API_KEY") throw new Error("boom-rahasia-internal");
-        return Reflect.get(target, prop, receiver);
-      },
+    const hostile = makeEnv({
+      APP_API_KEY: {
+        toString() {
+          throw new Error("boom-rahasia-internal");
+        },
+      } as unknown as string,
     });
     const req = new Request(`${ORIGIN}/api/v1/pin/current`, {
       headers: { "X-App-Key": TEST_SECRETS.APP_API_KEY, "X-Device-Id": DEVICE_ID },

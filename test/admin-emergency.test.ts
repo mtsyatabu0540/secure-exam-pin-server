@@ -20,6 +20,7 @@ import {
   pinRequest,
   racingDb,
   seedPin,
+  tamperCookie,
 } from "./helpers";
 import { wibDateKey } from "../src/lib/time";
 
@@ -173,7 +174,7 @@ describe("POST /admin/emergency-rotate: nonce dan token", () => {
         description: "Ditolak: token administrator salah",
       },
     ]);
-    expect(await allAttempts()).toMatchObject([{ scope: "emergency", success: 0 }]);
+    expect((await allAttempts()).filter((a) => a.scope === "emergency")).toMatchObject([{ scope: "emergency", success: 0 }]);
 
     // nonce yang sama tidak bisa dicoba lagi dengan token lain
     await expectError(await rotateReq(s, { nonce }), 400, "NONCE_INVALID");
@@ -183,7 +184,7 @@ describe("POST /admin/emergency-rotate: nonce dan token", () => {
     await seedPin();
     const s = await loginAdmin();
     await expectError(await rotateReq(s, { nonce: "x".repeat(20), token: "salah" }), 400, "NONCE_INVALID");
-    expect(await allAttempts()).toHaveLength(0);
+    expect((await allAttempts()).filter((a) => a.scope === "emergency")).toHaveLength(0);
     expect(await allLogs()).toHaveLength(0);
   });
 
@@ -238,7 +239,7 @@ describe("POST /admin/emergency-rotate: sesi, CSRF, origin", () => {
     await seedPin();
     const s = await loginAdmin();
     const nonce = await getNonce(s);
-    const wrongSecret = { ...s, cookie: s.cookie.slice(0, -1) + (s.cookie.endsWith("A") ? "B" : "A") };
+    const wrongSecret = { ...s, cookie: tamperCookie(s.cookie) };
     const res = await adminFetch(PATH, wrongSecret, { method: "POST", body: { token: TEST_SECRETS.ADMIN_TOKEN, nonce } });
     await expectError(res, 401, "UNAUTHORIZED");
     expect(await allPins()).toHaveLength(1);

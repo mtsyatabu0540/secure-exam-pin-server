@@ -312,3 +312,9 @@ export async function forgeSession(o: { secret?: string; issuedAtSec?: number; i
   const { session, cookieValue } = await createSession(cfg, o.identifier ?? "admin", o.issuedAtSec ?? nowSec());
   return { cookieValue, cookie: `${cookieName(cfg)}=${cookieValue}`, csrf: session.csrf, session };
 }
+
+/** Ubah satu karakter di tengah tanda tangan cookie. Karakter terakhir base64url sebagian bitnya tidak terpakai, jangan diubah. */
+export function tamperCookie(cookie: string): string {
+  const i = cookie.lastIndexOf(".") + 1;
+  return cookie.slice(0, i) + (cookie[i] === "A" ? "B" : "A") + cookie.slice(i + 1);
+}

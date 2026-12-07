@@ -12,8 +12,9 @@ const NOW_SEC = NOW.getTime() / 1000;
 const DAY_START = sec("2026-12-05T17:00:00Z");
 const PERIOD = "2026-12-06";
 
+let errorSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -170,7 +171,7 @@ describe("ensureDailyPin: kegagalan", () => {
 
   it("pesan error di console tidak memuat detail internal", async () => {
     await expect(ensureDailyPin(makeEnv({ PIN_ENC_KEY: "pendek" }), NOW)).rejects.toThrow();
-    const printed = JSON.stringify((console.error as ReturnType<typeof vi.fn>).mock.calls);
+    const printed = JSON.stringify(errorSpy.mock.calls);
     expect(printed).toContain("CONFIG_ERROR");
     expect(printed).not.toContain("pendek");
   });
