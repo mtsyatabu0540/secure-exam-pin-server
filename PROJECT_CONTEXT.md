@@ -7,7 +7,7 @@ Terpisah dari repo aplikasi Secure Exam Browser; tidak boleh digabung.
 ## 2. Tujuan
 Menyediakan satu PIN keluar 6 digit untuk semua HP siswa. Berganti otomatis tiap
 00.00 WIB, dapat diganti darurat oleh admin. Aplikasi mengambil saat online dan
-memakainya saat offline sampai kedaluwarsa.
+menyimpannya sampai 00.00 WIB, sehingga PIN dapat dipakai baik online maupun offline.
 
 ## 3. Arsitektur
 HP siswa --HTTPS--> Cloudflare Worker --> D1 + Secrets
@@ -16,14 +16,15 @@ Cron Trigger -> scheduled() -> membuat PIN harian (idempoten)
 
 ## 4. Teknologi
 TypeScript, Cloudflare Workers, D1, Secrets, Cron Triggers, Wrangler,
-Vitest (@cloudflare/vitest-pool-workers).
+Vitest (@cloudflare/vitest-plugin).
 
 ## 5. Struktur folder
 src/index.ts (entry), src/router.ts, src/types.ts, src/routes/health.ts,
 src/lib/{response,time,crypto,security}.ts, src/routes/{pin-current,admin-auth,admin-data,admin-emergency}.ts,
 src/services/{admin-auth,pin-rotation,emergency-rotation}.ts, src/middleware/{admin-guard,cors}.ts, src/db/schema.ts,
-migrations/0001_init.sql, public/_headers, public/admin/{index.html,app.js,styles.css,emergency.css}, migrations, test (masih kosong, Tahap 11),
-docs/{API_DOCUMENTATION,DATABASE_SCHEMA,SECURITY,EMERGENCY_ROTATION,INTEGRATION_GUIDE,DEPLOYMENT}.md (DEPLOYMENT.md masih kerangka, Tahap 12)
+migrations/0001_init.sql, public/_headers, public/admin/{index.html,app.js,styles.css,emergency.css},
+vitest.config.ts, test/{setup,helpers,env.d}.ts + 13 berkas *.test.ts + tsconfig.json,
+docs/{API_DOCUMENTATION,DATABASE_SCHEMA,SECURITY,EMERGENCY_ROTATION,INTEGRATION_GUIDE,TESTING,DEPLOYMENT}.md (DEPLOYMENT.md masih kerangka, Tahap 12)
 
 ## 6. Keputusan desain (disetujui di Tahap 1)
 - K1: PIN random (crypto.getRandomValues, rejection sampling, tolak pola mudah).
@@ -40,6 +41,8 @@ docs/{API_DOCUMENTATION,DATABASE_SCHEMA,SECURITY,EMERGENCY_ROTATION,INTEGRATION_
   pergantian lewat db.batch() atomik; API tidak melayani PIN yang expires_at-nya lewat;
   cron utama 17:00 UTC + cron cadangan tiap 15 menit (idempoten; memulihkan PIN bila run utama gagal).
 - K5: Rate Limiting binding Workers; lockout brute force admin lewat tabel D1.
+- K6 (diputuskan pemilik, Desember 2026): aplikasi menerima PIN (verifier) dari server saat HP online dan menyimpannya
+  sampai 00.00 WIB; selama itu PIN yang sama berlaku online maupun offline.
 
 ## 6b. Daftar API (saat ini)
 - GET /api/v1/health — publik, tanpa data PIN. Mengembalikan status, server_time (WIB), server_time_utc, timezone.
@@ -88,6 +91,7 @@ PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di 
 - Sesi: cookie __Host-admin_session (HttpOnly, Secure, SameSite=Strict), payload ditandatangani HMAC-SHA256, berlaku 1 jam,
   tanpa state di D1. Pencabutan massal = ganti SESSION_SECRET. CSRF token (dari login/GET session) wajib untuk POST.
 - Brute force: 8 gagal/15 menit per IP (hash HMAC) -> kunci; token benar pun ditolak saat terkunci. Limiter admin per IP.
+  Hanya kegagalan yang dihitung (login berhasil tidak mengulang hitungan).
 - Anti-replay: nonce 60 detik, disimpan sebagai hash, dipakai atomik (UPDATE ... used_at IS NULL).
 - CORS: hanya ALLOWED_ORIGIN yang cocok persis; endpoint siswa tanpa CORS.
 - Dokumen: docs/SECURITY.md (kontrol, rotasi, pemulihan, keterbatasan).
@@ -110,7 +114,7 @@ PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di 
 - Cron/ensureDailyPin tidak menimpa PIN darurat (baris period_key sudah ada).
 - Dashboard: tombol aktif -> dialog (alasan opsional, token diketik ulang, centang konfirmasi) -> minta nonce -> kirim.
   File: public/admin/emergency.css (gaya dialog), logika di app.js.
-- Belum diuji build/jalan (ditulis tanpa akses terminal): jalankan `npx tsc --noEmit` dan uji manual (status hasil belum dilaporkan pemilik).
+- Uji manual pemilik: sesuai harapan (Desember 2026). Perilaku API-nya juga tercakup tes otomatis (7h).
 
 ## 7g. Dokumentasi integrasi (Tahap 10)
 - docs/INTEGRATION_GUIDE.md: kontrak yang dipakai aplikasi, validasi respons (algoritma, iterasi 100000-1000000, panjang salt/hash),
@@ -118,10 +122,25 @@ PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di 
   cache verifier tunggal, waktu tepercaya (elapsedRealtime; setelah reboot jam dinding hanya bila tidak mundur dari waktu sinkron),
   jadwal sinkronisasi, tabel error, device ID UUID, API key lewat ~/.gradle/gradle.properties (bukan repo).
 - Test vector dihitung dengan hashlib.pbkdf2_hmac dan dicocokkan dengan padanan algoritma Kotlin di Python; kode Kotlin sendiri BELUM dikompilasi/diuji.
+  Nilai yang sama kini juga dikunci di test/crypto.test.ts (hasil dari kode TypeScript server cocok dengan Python).
 - API_DOCUMENTATION.md dan SECURITY.md sudah memuat pergantian darurat; EMERGENCY_ROTATION.md tetap menyimpan rincian.
-- KEPUTUSAN TERBUKA (perlu persetujuan pemilik sebelum pekerjaan di repo aplikasi): hubungan PIN server dengan PIN bawaan/kustom aplikasi.
-  Usulan: Keluar Ujian = cocok dengan salah satu (verifier server yang masih berlaku, atau PIN lokal sebagai cadangan); Hapus Riwayat dan Ganti PIN tetap lokal;
-  PinAttemptPolicy/PinPromptDialog/pencatatan ADMIN_PIN_* tetap dipakai. Alternatif: hanya server, atau hanya lokal.
+- Keputusan pemilik: PIN dari server disimpan di aplikasi sampai 00.00 WIB dan berlaku online maupun offline (K6).
+  MASIH TERBUKA (perlu ditegaskan sebelum pekerjaan di repo aplikasi): apakah PIN bawaan/kustom lokal tetap ada sebagai cadangan.
+  Usulan sebelumnya: Keluar Ujian = cocok dengan salah satu (verifier server yang masih berlaku, atau PIN lokal sebagai cadangan);
+  Hapus Riwayat dan Ganti PIN tetap lokal; PinAttemptPolicy/PinPromptDialog/pencatatan ADMIN_PIN_* tetap dipakai.
+
+## 7h. Pengujian (Tahap 11)
+- Vitest di runtime Workers asli (workerd) lewat @cloudflare/vitest-plugin; D1 lokal; tanpa wrangler.toml/.dev.vars (binding dan rahasia tes
+  eksplisit di vitest.config.ts dan test/helpers.ts). miniflare memakai compatibilityFlags nodejs_compat (menghilangkan peringatan node:inspector dari internal Vitest).
+  fileParallelism=false (satu D1 bersama); setiap tes mulai dari DB kosong (test/setup.ts -> resetDb).
+- 13 berkas tes, 348 tes, LULUS semua (Desember 2026): crypto, time, security, schema (constraint D1), pin-rotation, emergency-rotation, lifecycle (multi-hari),
+  pin-current, admin-auth, admin-data, admin-emergency, no-pin-leak, router. Perintah: `npm test`. Panduan: docs/TESTING.md.
+- Double di helpers: brokenDb, failingBatchDb, racingDb (mensimulasikan balapan), fakeLimiter, throwingLimiter; pesan error palsu memuat "boom" agar kebocoran terdeteksi.
+- Pelajaran dari putaran pertama (4 tes gagal, semuanya salah di tes, bukan di server): jangan mengubah karakter TERAKHIR tanda tangan base64url
+  (sebagian bitnya tidak terpakai; pakai tamperCookie di helpers); filter auth_attempts per scope; simpan referensi spy console.error; hindari Proxy yang melempar (unhandled rejection).
+- Temuan baca kode (tidak merusak): di isWeakPin aturan blok berulang/palindrom/121212 selalu sudah tertangkap aturan "<4 digit unik" (redundan, boleh disederhanakan).
+- Belum tercakup: public/_headers dan dashboard di browser (manual), Rate Limiting binding sungguhan, Cron Trigger sungguhan, D1 remote (verifikasi di Tahap 12); kode Kotlin (repo aplikasi).
+- Catatan npm: `npm audit` melaporkan 3 kerentanan high; belum diperiksa (jangan `npm audit fix --force`); kemungkinan paket dev. Peringatan install-scripts workerd/esbuild tidak menghalangi tes.
 
 ## 8. Aturan keamanan
 Tanpa rahasia di repo; PIN tidak pernah di log; prepared statements; HTTPS; CORS ketat;
@@ -140,13 +159,12 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [x] Tahap 6 — API PIN untuk siswa (GET /api/v1/pin/current, API key, device ID, rate limit)
 - [x] Tahap 7 — Keamanan dan Secrets (login admin + sesi, CSRF, nonce, lockout, CORS, SECURITY.md)
 - [x] Tahap 8 — Dashboard admin (login, status, PIN tersembunyi/tampil, hitung mundur, riwayat)
-- [x] Tahap 9 — Pergantian darurat (kode ditulis dan di-push; menunggu `tsc` + uji manual oleh pemilik)
+- [x] Tahap 9 — Pergantian darurat (uji manual pemilik sesuai harapan)
 - [x] Tahap 10 — Dokumentasi integrasi (INTEGRATION_GUIDE.md, API_DOCUMENTATION.md, SECURITY.md, EMERGENCY_ROTATION.md)
-- [ ] Tahap 11 — Pengujian menyeluruh
+- [x] Tahap 11 — Pengujian menyeluruh (348/348 lulus)
 - [ ] Tahap 12 — Deployment dan verifikasi
 
 ## 11. Tahap berikutnya
-Tahap 11: pengujian menyeluruh dengan Vitest (@cloudflare/vitest-pool-workers): crypto (generator, AES-GCM AAD, PBKDF2 + test vector),
-rotasi otomatis dan idempotensi cron, rotasi darurat (sequence, balapan/409, tidak ditimpa cron), API siswa (urutan pemeriksaan, expires_at),
-login/sesi/CSRF/nonce/lockout (login dan darurat), history/status; lalu `tsc --noEmit` dan uji manual dashboard. test/ saat ini hanya .gitkeep.
-Tahap 12: DEPLOYMENT.md (saat ini kerangka), secrets produksi, migrasi D1 remote, deploy, verifikasi cron dan dashboard.
+Tahap 12: DEPLOYMENT.md (saat ini kerangka): buat D1 remote dan ganti database_id, `wrangler secret put` (PIN_ENC_KEY, APP_API_KEY, ADMIN_TOKEN, SESSION_SECRET;
+ALLOWED_ORIGIN bila perlu), migrasi D1 remote, deploy, verifikasi (health, cron 17:00 UTC + */15 di dashboard Cloudflare, PIN pertama, dashboard + CSP, rate limit binding,
+login/darurat di produksi), rencana rotasi rahasia dan pemulihan. Tindak lanjut lain: periksa `npm audit`; putuskan sisa K6 (PIN lokal sebagai cadangan atau tidak).
