@@ -13,6 +13,7 @@ export default defineConfig({
         main: "./src/index.ts",
         miniflare: {
           compatibilityDate: "2025-09-01",
+          compatibilityFlags: ["nodejs_compat"],
           d1Databases: ["DB"],
           bindings: { TEST_MIGRATIONS: migrations },
         },
