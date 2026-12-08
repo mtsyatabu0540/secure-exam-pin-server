@@ -3,6 +3,7 @@
 ## 1. Identitas
 Nama: Secure Exam PIN Server. Repo: mtsyatabu0540/secure-exam-pin-server (Private).
 Terpisah dari repo aplikasi Secure Exam Browser; tidak boleh digabung.
+Produksi: https://secure-exam-pin-server.mtsyatabu.workers.dev (Cloudflare Workers, subdomain akun mtsyatabu.workers.dev); dashboard di /admin/.
 
 ## 2. Tujuan
 Menyediakan satu PIN keluar 6 digit untuk semua HP siswa. Berganti otomatis tiap
@@ -24,7 +25,8 @@ src/lib/{response,time,crypto,security}.ts, src/routes/{pin-current,admin-auth,a
 src/services/{admin-auth,pin-rotation,emergency-rotation}.ts, src/middleware/{admin-guard,cors}.ts, src/db/schema.ts,
 migrations/0001_init.sql, public/_headers, public/admin/{index.html,app.js,styles.css,emergency.css},
 vitest.config.ts, test/{setup,helpers,env.d}.ts + 13 berkas *.test.ts + tsconfig.json,
-docs/{API_DOCUMENTATION,DATABASE_SCHEMA,SECURITY,EMERGENCY_ROTATION,INTEGRATION_GUIDE,TESTING,DEPLOYMENT}.md (DEPLOYMENT.md masih kerangka, Tahap 12)
+scripts/verify-pin.mjs (memeriksa PIN dashboard terhadap verifier siswa di server),
+docs/{API_DOCUMENTATION,DATABASE_SCHEMA,SECURITY,EMERGENCY_ROTATION,INTEGRATION_GUIDE,TESTING,DEPLOYMENT}.md
 
 ## 6. Keputusan desain (disetujui di Tahap 1)
 - K1: PIN random (crypto.getRandomValues, rejection sampling, tolak pola mudah).
@@ -78,8 +80,8 @@ PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di 
 
 ## 7c. API siswa (Tahap 6)
 - Urutan: limit IP -> API key (waktu konstan; gagal dibatasi lebih ketat) -> format device ID -> limit perangkat -> baca D1.
-- Rate limit: binding Workers Rate Limiting ([[ratelimits]]), per IP 300/60 dtk, per perangkat 10/60 dtk,
-  gagal API key 5/60 dtk. Perkiraan dan per lokasi; gagal terbuka bila binding bermasalah.
+- Rate limit: binding Workers Rate Limiting ([[ratelimits]], namespace_id 7101-7104 harus unik di akun), per IP 300/60 dtk, per perangkat 10/60 dtk,
+  gagal API key 5/60 dtk. Perkiraan dan per lokasi Cloudflare; gagal terbuka bila binding bermasalah.
 - Tidak ada penulisan D1 per permintaan (melindungi kuota tulis D1 dari banjir permintaan); statistik
   permintaan dilihat di analitik Cloudflare. Penyimpanan "perangkat terakhir sinkron" ditunda (opsional).
 - PIN lewat expires_at tidak pernah disajikan; tanpa PIN aktif -> 503 PIN_UNAVAILABLE.
@@ -100,7 +102,7 @@ PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di 
 - Vanilla HTML/CSS/JS tanpa build, di public/admin; CSP ketat lewat public/_headers (tanpa inline).
 - Kartu: status PIN, PIN aktif (tersembunyi, tampil 30 dtk), pergantian berikutnya (hitung mundur dari waktu server),
   masa berlaku, pergantian terakhir, status server (Worker/DB/gagal 24 jam), riwayat. Responsif, mode terang/gelap.
-- Sesi habis (401) -> kembali ke login; auto-refresh 60 dtk.
+- Sesi habis (401) -> kembali ke login; auto-refresh 60 dtk. PIN ditampilkan apa adanya (6 digit, tanpa pengelompokan).
 
 ## 7f. Pergantian darurat (Tahap 9)
 - Endpoint: POST /api/v1/admin/emergency-rotate {token, nonce, reason?}. Urutan: sesi+CSRF+origin -> lockout scope 'emergency'
@@ -139,8 +141,19 @@ PBKDF2 di Workers dibatasi 100.000 iterasi (sepengetahuan saya; dikonfirmasi di 
 - Pelajaran dari putaran pertama (4 tes gagal, semuanya salah di tes, bukan di server): jangan mengubah karakter TERAKHIR tanda tangan base64url
   (sebagian bitnya tidak terpakai; pakai tamperCookie di helpers); filter auth_attempts per scope; simpan referensi spy console.error; hindari Proxy yang melempar (unhandled rejection).
 - Temuan baca kode (tidak merusak): di isWeakPin aturan blok berulang/palindrom/121212 selalu sudah tertangkap aturan "<4 digit unik" (redundan, boleh disederhanakan).
-- Belum tercakup: public/_headers dan dashboard di browser (manual), Rate Limiting binding sungguhan, Cron Trigger sungguhan, D1 remote (verifikasi di Tahap 12); kode Kotlin (repo aplikasi).
-- Catatan npm: `npm audit` melaporkan 3 kerentanan high; belum diperiksa (jangan `npm audit fix --force`); kemungkinan paket dev. Peringatan install-scripts workerd/esbuild tidak menghalangi tes.
+- Yang tidak bisa dibuktikan tes lokal (dibuktikan di produksi, 7i): Rate Limiting binding sungguhan, Cron Trigger sungguhan, D1 remote, batas CPU Workers, CSP dashboard di browser; kode Kotlin (repo aplikasi).
+- Catatan npm: `npm audit` biasa melaporkan 3 kerentanan high dari perkakas pengembangan (belum diperiksa rinci; jangan `npm audit fix --force`).
+  Pemeriksaan yang relevan untuk produksi: `npm audit --omit=dev` (proyek tanpa dependensi runtime; bundel Worker hanya berisi src/).
+
+## 7i. Deployment dan verifikasi (Tahap 12)
+- docs/DEPLOYMENT.md: pemeriksaan pra-deploy, migrasi D1 remote, deploy, 4 secret (PIN_ENC_KEY 32 byte base64, APP_API_KEY, ADMIN_TOKEN >= 32 karakter, SESSION_SECRET >= 32 karakter),
+  verifikasi V1-V10, tabel masalah, rotasi rahasia, rollback/cadangan, daftar periksa go-live. Perintah untuk PowerShell/Windows.
+- Konfigurasi produksi: ENVIRONMENT dan ALLOWED_ORIGIN tidak diatur (dashboard satu origin dengan API); cron "0 17 * * *" dan "*/15 * * * *".
+- Hasil: pemilik melaporkan (8 Des 2026) hasil deploy dan verifikasi sesuai semua. Rincian per langkah tidak dikirim ke sesi ini; yang tersirat dan sesuai catatan:
+  cron/pembuatan PIN dan pergantian darurat berjalan di produksi, jadi batas CPU Workers tidak terlampaui pada paket yang dipakai pemilik (paket tidak dicatat).
+- Peristiwa V9: awalnya hash dari V4 dan V9 tidak sama. Penyebab tidak dibuktikan; dugaan: V8 (pergantian darurat) dijalankan sebelum V9 sehingga salt/hash V4 milik PIN lama, atau salah salin.
+  Kode server konsisten (tes admin-data dan admin-emergency memeriksa PIN admin vs verifier). scripts/verify-pin.mjs ditambahkan agar pemeriksaan tidak bergantung salin-tempel.
+- TINDAK LANJUT DOKUMEN: V9 di DEPLOYMENT.md masih memakai perintah node manual dengan salt hasil V4; ganti dengan scripts/verify-pin.mjs dan tegaskan bahwa V9 dijalankan SEBELUM V8 (atau ulangi V4 sesudah V8).
 
 ## 8. Aturan keamanan
 Tanpa rahasia di repo; PIN tidak pernah di log; prepared statements; HTTPS; CORS ketat;
@@ -149,6 +162,7 @@ error generik tanpa stack trace.
 ## 9. Keterbatasan
 Perangkat offline dengan PIN lama tidak dapat dicabut dari server; hanya masa berlaku
 dan sinkronisasi saat online berikutnya yang membatasi.
+APP_API_KEY tertanam di aplikasi dan dapat diekstrak (K2); alamat workers.dev bersifat publik (admin dilindungi token + lockout + CSRF; Cloudflare Access opsional).
 
 ## 10. Progres
 - [x] Tahap 1 — Analisis dan arsitektur (disetujui)
@@ -162,9 +176,14 @@ dan sinkronisasi saat online berikutnya yang membatasi.
 - [x] Tahap 9 — Pergantian darurat (uji manual pemilik sesuai harapan)
 - [x] Tahap 10 — Dokumentasi integrasi (INTEGRATION_GUIDE.md, API_DOCUMENTATION.md, SECURITY.md, EMERGENCY_ROTATION.md)
 - [x] Tahap 11 — Pengujian menyeluruh (348/348 lulus)
-- [ ] Tahap 12 — Deployment dan verifikasi
+- [x] Tahap 12 — Deployment dan verifikasi (produksi berjalan; hasil sesuai laporan pemilik, 8 Des 2026)
 
-## 11. Tahap berikutnya
-Tahap 12: DEPLOYMENT.md (saat ini kerangka): buat D1 remote dan ganti database_id, `wrangler secret put` (PIN_ENC_KEY, APP_API_KEY, ADMIN_TOKEN, SESSION_SECRET;
-ALLOWED_ORIGIN bila perlu), migrasi D1 remote, deploy, verifikasi (health, cron 17:00 UTC + */15 di dashboard Cloudflare, PIN pertama, dashboard + CSP, rate limit binding,
-login/darurat di produksi), rencana rotasi rahasia dan pemulihan. Tindak lanjut lain: periksa `npm audit`; putuskan sisa K6 (PIN lokal sebagai cadangan atau tidak).
+Server selesai dan berjalan. Pekerjaan berikutnya ada di luar repo ini (aplikasi) dan pemeliharaan.
+
+## 11. Langkah berikutnya
+1. Putuskan sisa K6: apakah PIN lokal (bawaan/kustom) tetap sebagai cadangan di aplikasi, lalu integrasikan di repo aplikasi Secure Exam Browser sesuai docs/INTEGRATION_GUIDE.md
+   (isi BASE_URL dan APP_API_KEY lewat ~/.gradle/gradle.properties; kompilasi dan uji kode Kotlin di perangkat nyata, termasuk skenario offline dan lewat 00.00 WIB).
+2. Perbarui V9 di docs/DEPLOYMENT.md (lihat 7i).
+3. Pantau beberapa hari pertama: dashboard (gagal 24 jam), pergantian 00.00 WIB tanpa log ganda, kuota paket Workers/D1 terhadap jumlah HP siswa.
+4. Rotasi rahasia terjadwal sesuai docs/DEPLOYMENT.md §8.2; simpan cadangan PIN_ENC_KEY, ADMIN_TOKEN, APP_API_KEY di pengelola kata sandi.
+5. Opsional: sederhanakan isWeakPin (7h); Cloudflare Access untuk /admin; Play Integrity (K2).
