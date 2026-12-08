@@ -195,15 +195,30 @@ bersifat perkiraan (bukan hitungan eksak), jadi jumlahnya bisa meleset sedikit. 
 Dashboard → Ganti PIN Darurat → alasan "uji penerapan" → ketik ulang token → konfirmasi.
 Harapan: berhasil; riwayat menampilkan entri `emergency` dengan nama admin dan alasan; PIN lama tidak lagi berlaku.
 Bila gagal 503/1102, lihat bagian 7. Ulangi V4: `pin_version` berubah dan `expires_at` tetap 00:00 WIB besok.
+**Setelah V8, PIN berubah**: salt/hash dari V4 yang lama sudah milik PIN lama. Untuk V9, pakai PIN yang tampil di dashboard sesudah V8
+(skrip V9 mengambil verifier terbaru sendiri, jadi aman).
 
 ### V9. PIN admin = verifier siswa (konsistensi)
-Tampilkan PIN di dashboard lalu hitung hash dengan salt dari V4, memakai Node:
+Memastikan PIN yang tampil di dashboard cocok dengan verifier yang disajikan ke aplikasi. Pakai `scripts/verify-pin.mjs`:
+skrip mengambil verifier **terbaru** sendiri, tanpa salin-tempel salt/hash, sehingga hasilnya tidak bergantung pada urutan V4/V8.
+
+1. Dashboard → Tampilkan PIN. Catat angka **Versi** di kartu.
+2. Jalankan (PIN diketik tanpa spasi):
 
 ```powershell
-node -e "const c=require('crypto');const pin=process.argv[1],salt=Buffer.from(process.argv[2],'base64'),it=+process.argv[3];console.log(c.pbkdf2Sync(pin,salt,it,32,'sha256').toString('base64'))" 123456 "<salt dari V4>" 100000
+$env:SERVER_URL = $URL
+$env:APP_KEY = Read-Host "APP_API_KEY"
+$env:PIN = Read-Host "PIN dari dashboard"
+node scripts/verify-pin.mjs
+Remove-Item Env:APP_KEY, Env:PIN
 ```
-Ganti `123456` dengan PIN dari dashboard. Hasilnya harus sama dengan `verifier.hash` dari V4. Jangan menyimpan PIN di riwayat perintah lama;
-tutup jendela PowerShell setelahnya.
+
+Harapan: `pin_version` sama dengan **Versi** di kartu, dan `HASIL: COCOK`.
+- `TIDAK COCOK` dengan `pin_version` sama seperti kartu: laporkan sebagai masalah nyata di server.
+- `TIDAK COCOK` dengan `pin_version` berbeda dari kartu: ada pergantian di sela (cron atau darurat); tampilkan PIN lagi dan ulangi.
+- `GAGAL: PIN harus tepat 6 digit`: ada spasi atau karakter tersembunyi pada PIN yang diketik.
+
+Skrip tidak mencetak PIN maupun kunci. Tutup jendela PowerShell setelahnya.
 
 ### V10. Pergantian harian nyata (00.00 WIB)
 Besok pagi (setelah 00.15 WIB): dashboard menunjukkan PIN baru `auto`, issued 00:00 WIB, dan riwayat memuat satu log `success`
@@ -260,11 +275,24 @@ Cloudflare Access untuk jalur `/admin` dan `/api/v1/admin/*` (butuh pengaturan d
 
 ## 9. Hubungan dengan aplikasi Android
 
+**Keputusan K6 (pemilik):** aplikasi **tidak punya PIN lokal**. Satu-satunya PIN keluar adalah PIN dari server (verifier), disimpan di HP
+sampai 00.00 WIB dan berlaku online maupun offline. **HP wajib sinkronisasi:** aplikasi tidak boleh masuk mode ujian sebelum memiliki
+verifier yang masih berlaku. Aturan ini menutup tiga situasi yang akan membuat HP terkunci tanpa jalan keluar: HP yang belum pernah online,
+cache yang sudah lewat 00.00 WIB, dan data aplikasi yang terhapus atau di-reset.
+
 Setelah V1–V9 lulus:
 1. Isi `BASE_URL` = `$URL` dan `APP_API_KEY` di `~/.gradle/gradle.properties` (bukan di repo), sesuai `INTEGRATION_GUIDE.md`.
-2. Uji di perangkat nyata: online → PIN tersimpan sampai 00.00 WIB; matikan jaringan → PIN yang sama masih bisa dipakai;
-   lewat 00.00 WIB tanpa sinkronisasi → PIN lama ditolak sampai HP online lagi (keterbatasan di `PROJECT_CONTEXT.md` §9).
-3. Keputusan terbuka K6 (PIN lokal sebagai cadangan atau tidak) diputuskan sebelum pekerjaan di repo aplikasi.
+2. Uji di perangkat nyata, minimal lima skenario:
+   - HP baru tanpa sinkronisasi → **tidak bisa** masuk mode ujian, dengan pesan yang jelas.
+   - Online → verifier tersimpan; mode ujian bisa dimulai.
+   - Matikan jaringan → PIN yang sama masih bisa dipakai untuk keluar.
+   - Lewat 00.00 WIB tanpa sinkronisasi → PIN lama ditolak; masuk mode ujian berikutnya butuh sinkronisasi.
+   - Hapus data aplikasi → wajib sinkronisasi lagi sebelum masuk mode ujian.
+3. Prosedur hari ujian:
+   - Pastikan semua HP sudah sinkron **sebelum** ujian dimulai; cek `/api/v1/health` dan dashboard (status PIN aktif) sebelum membagikan HP.
+   - Gangguan server saat ujian tidak berdampak pada HP yang sudah punya verifier; HP tanpa verifier tidak bisa memulai.
+   - **Ujian yang melewati 00.00 WIB:** PIN berganti, dan HP yang offline tidak bisa keluar dengan PIN lama (sudah kedaluwarsa)
+     sampai online dan sinkron. Hindari jadwal yang melewati tengah malam atau pastikan konektivitas.
 
 ## 10. Daftar periksa go-live
 
@@ -276,3 +304,4 @@ Setelah V1–V9 lulus:
 - [ ] V10 diamati sekali (pergantian 00.00 WIB berjalan, tanpa log ganda)
 - [ ] Anda tahu cara Ganti PIN Darurat dan lokasi cadangan rahasia
 - [ ] Kuota paket cukup untuk jumlah HP siswa
+- [ ] Lima skenario uji HP di bagian 9 lulus (terutama: HP tanpa sinkronisasi tidak bisa masuk mode ujian)
